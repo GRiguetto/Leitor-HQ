@@ -1,0 +1,25 @@
+.root {
+    -fx-base: #2b2c31;
+    -fx-background: #1d1e22;
+    -fx-control-inner-background: #26272c;
+    -fx-accent: #e5a00d;
+    -fx-focus-color: #e5a00d;
+    -fx-faint-focus-color: transparent;
+}
+.scroll-pane { -fx-background-color: #1d1e22; }
+.scroll-pane > .viewport { -fx-background-color: #1d1e22; }
+.cover { -fx-background-color: #34353b; -fx-background-radius: 6; }
+.placeholder { -fx-text-fill: #8a8b93; -fx-font-size: 13px; -fx-text-alignment: center; }
+.badge { -fx-background-color: #2e9e5b; -fx-text-fill: white; -fx-background-radius: 20; -fx-padding: 1 7 1 7; -fx-font-weight: bold; }
+.star { -fx-text-fill: #e5a00d; -fx-font-size: 20px; -fx-effect: dropshadow(gaussian, black, 4, 0.6, 0, 0); }
+.card-title { -fx-text-fill: #ececf1; -fx-font-size: 12px; -fx-font-weight: bold; }
+.card-sub { -fx-text-fill: #9a9ba3; -fx-font-size: 11px; }
+.card:hover .cover { -fx-background-color: #45464d; }
+.thin-bar { -fx-pref-height: 5; -fx-max-height: 5; }
+.thin-bar > .track { -fx-background-insets: 0; -fx-background-radius: 0; -fx-background-color: #000000aa; }
+.thin-bar > .bar { -fx-background-insets: 0; -fx-background-radius: 0; -fx-padding: 2.5; }
+.empty-hint { -fx-text-fill: #8a8b93; -fx-font-size: 15px; -fx-text-alignment: center; }
+.status { -fx-text-fill: #9a9ba3; -fx-padding: 6 12 6 12; }
+.reader, .reader-holder, .reader-scroll, .reader-scroll > .viewport { -fx-background-color: #111114; -fx-background: #111114; }
+.reader-label { -fx-text-fill: #d8d8de; }
+.text-field { -fx-prompt-text-fill: #8a8b93; }
