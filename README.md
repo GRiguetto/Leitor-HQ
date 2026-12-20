@@ -1,1 +1,317 @@
-# Leitor-HQ
+# Leitor HQ
+
+Leitor de quadrinhos **`.cbr` e `.cbz`** para **notebook (Windows, Linux, macOS)** e **celular Android**, escrito em Java.
+Ele varre o aparelho atrás dos seus quadrinhos, monta uma biblioteca com capas e lembra onde você parou.
+
+![Leitor HQ no modo duas páginas](docs/screenshot-leitor.png)
+
+## Funcionalidades
+
+| Função | Notebook | Android |
+|---|---|---|
+| Escanear o aparelho atrás de `.cbr` / `.cbz` | Você escolhe as pastas | Varre o armazenamento inteiro e o cartão SD |
+| Contagem de páginas | `12 / 40` + barra para pular | `12 / 40` + barra para pular |
+| Modo duas páginas | tecla `D` ou botão | botão **Duas págs** |
+| Efeito ao virar a página | Deslizar, Desvanecer, Virar página, Nenhum | Deslizar, Desvanecer, Profundidade, Cubo 3D, Nenhum |
+| Zoom | de 100% a 500% | pinça e toque duplo (até 6x) |
+| Salvar página (marcador) | tecla `B` + menu **Marcadores** | botão **Salvar página** + **Marcadores** |
+| Salvar quadrinhos | biblioteca salva + favoritos ★ | biblioteca salva + favoritos ★ |
+| Organizar | coleções, busca, filtros e ordenação | coleções, busca, filtros e ordenação |
+| Lido / não lido | automático na última página, ou manual | automático na última página, ou manual |
+| Continuar de onde parou | sim | sim |
+| Modo mangá (direita → esquerda) | tecla `M` | botão **Mangá** |
+
+**Formatos de arquivo:** `.cbz` (ZIP) e `.cbr` (RAR4 e RAR5). O app decide o tipo pelo conteúdo do arquivo, não pela
+extensão, então um `.cbr` que na verdade é ZIP também abre.
+**Formatos de imagem:** JPG, PNG, GIF, BMP e WebP.
+
+## Requisitos
+
+| | |
+|---|---|
+| Notebook | **JDK 17 a 21** (recomendado: Temurin 21) |
+| Gerar o app | Git e conexão com a internet (o Gradle baixa as bibliotecas na primeira vez) |
+| Android | Android 8.0 ou mais novo, e o **Android Studio** para gerar o APK |
+
+> **Atenção:** o Gradle 8.9 usado no projeto **não roda em Java 23 ou mais novo**. Se o seu sistema tem Java 25 como
+> padrão, instale o 21 ao lado e use-o só para este projeto (veja abaixo). O sintoma é o erro
+> `Unsupported class file major version 69`.
+
+## Instalação no notebook
+
+### 1. Instalar o JDK 21
+
+**Fedora**
+```bash
+sudo dnf install -y adoptium-temurin-java-repository
+sudo dnf install -y temurin-21-jdk
+```
+
+**Ubuntu / Debian**
+```bash
+sudo apt install -y openjdk-21-jdk
+```
+
+**Windows** (PowerShell)
+```powershell
+winget install EclipseAdoptium.Temurin.21.JDK
+```
+
+**macOS**
+```bash
+brew install --cask temurin@21
+```
+
+Confira com `java -version`. Se aparecer uma versão diferente de 21 (por exemplo 25), use o 21 só nesta sessão do terminal:
+
+```bash
+# Linux (ajuste o caminho se o seu for diferente; veja: ls /usr/lib/jvm)
+export JAVA_HOME=/usr/lib/jvm/temurin-21-jdk
+export PATH=$JAVA_HOME/bin:$PATH
+java -version
+```
+
+Ou troque o padrão do sistema (Linux): `sudo alternatives --config java`.
+
+### 2. Baixar e gerar o programa
+
+```bash
+git clone https://github.com/GRiguetto/LeitorHQ.git
+cd LeitorHQ
+chmod +x gradlew                    # só Linux/macOS
+./gradlew :desktop:shadowJar        # Windows: gradlew.bat :desktop:shadowJar
+```
+
+O arquivo gerado é `desktop/build/libs/LeitorHQ.jar`. Para abrir:
+
+```bash
+java -jar desktop/build/libs/LeitorHQ.jar
+```
+
+> Gere o `.jar` **no mesmo sistema operacional em que vai usar**. O JavaFX embutido no jar é específico do sistema
+> (um jar gerado no Windows não abre no Linux).
+
+### 3. Criar um atalho
+
+**Linux (KDE, GNOME e outros)**
+
+```bash
+JDK=$(dirname $(dirname $(readlink -f $(which java))))
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons
+cp desktop/build/libs/LeitorHQ.jar ~/.local/bin/LeitorHQ.jar
+
+cat > ~/.local/share/icons/leitorhq.svg <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect x="4" y="4" width="40" height="40" rx="7" fill="#E5A00D"/>
+  <rect x="10" y="10" width="12" height="28" fill="#1F1F24"/>
+  <rect x="26" y="10" width="12" height="13" fill="#1F1F24"/>
+  <rect x="26" y="27" width="12" height="11" fill="#FFFFFF"/>
+</svg>
+SVG
+
+cat > ~/.local/share/applications/leitorhq.desktop <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Leitor HQ
+Comment=Leitor de quadrinhos CBR/CBZ
+Exec=$JDK/bin/java -jar $HOME/.local/bin/LeitorHQ.jar
+Icon=$HOME/.local/share/icons/leitorhq.svg
+Terminal=false
+Categories=Graphics;Viewer;
+DESKTOP
+
+chmod +x ~/.local/share/applications/leitorhq.desktop
+```
+
+Depois procure **Leitor HQ** no menu de aplicativos. Se o `java` do seu terminal for o 25, edite a linha `Exec=` do
+arquivo `.desktop` e coloque o caminho completo do Java 21, por exemplo `/usr/lib/jvm/temurin-21-jdk/bin/java`.
+
+**Windows:** crie um arquivo `LeitorHQ.bat` ao lado do jar com:
+
+```bat
+@echo off
+start "" javaw -jar "%~dp0LeitorHQ.jar"
+```
+
+Clique com o botão direito no `.bat` → **Enviar para → Área de trabalho (atalho)**.
+
+**Instalador próprio (opcional):** o `jpackage`, que vem no JDK, gera um instalador nativo:
+
+```bash
+jpackage --input desktop/build/libs --main-jar LeitorHQ.jar \
+         --main-class hq.desktop.Launcher --name LeitorHQ --type deb
+```
+
+Troque `deb` por `rpm` (Fedora), `exe` ou `msi` (Windows, precisa do WiX Toolset) ou `dmg` (macOS).
+
+## Instalação no Android
+
+### 1. Gerar o APK
+
+1. Instale o **Android Studio**: <https://developer.android.com/studio>. Na primeira abertura, deixe o assistente
+   baixar o Android SDK.
+2. **File → Open** e escolha a pasta `LeitorHQ`. Espere o *Gradle sync* terminar (aceite as licenças se pedir).
+3. **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+4. O arquivo fica em `android/build/outputs/apk/debug/android-debug.apk`.
+
+Pelo terminal (com o Android SDK instalado e a variável `ANDROID_HOME` configurada):
+
+```bash
+./gradlew :android:assembleDebug
+```
+
+### 2. Instalar no celular
+
+**Opção A, por arquivo:** envie o `android-debug.apk` para o celular (cabo USB, Drive, Telegram…), toque nele e permita
+*instalar apps desconhecidos* para o aplicativo que você usou para abri-lo.
+
+**Opção B, por cabo (adb):**
+
+1. No celular: **Configurações → Sobre o telefone**, toque 7 vezes em **Número da versão** e ative
+   **Depuração USB** nas *Opções do desenvolvedor*.
+2. Conecte o cabo, aceite a permissão no celular e rode:
+
+```bash
+adb devices
+adb install -r android/build/outputs/apk/debug/android-debug.apk
+```
+
+### 3. Primeiro uso no celular
+
+1. Abra o **Leitor HQ** e toque em **Escanear dispositivo** (ou no menu ⋮ → *Escanear dispositivo*).
+2. O app pede **acesso a todos os arquivos**. Toque em **Abrir configuração**, ative a chave do Leitor HQ e volte.
+   A busca começa sozinha.
+3. As capas aparecem conforme os quadrinhos são indexados. Toque em uma capa para ler.
+
+> **Por que "acesso a todos os arquivos"?** É o único jeito de varrer o aparelho sozinho. Por isso o app não é feito
+> para a Play Store. Ele **só lê** os seus arquivos: nunca apaga nem altera um quadrinho.
+
+## Como usar
+
+### Biblioteca
+
+**Notebook**
+
+1. Clique em **Adicionar pasta** e escolha onde estão os quadrinhos. Subpastas entram junto.
+2. O app conta as páginas e gera as capas em segundo plano (a barra de status mostra o andamento).
+3. Clique numa capa para ler.
+4. Use **Reescanear** quando adicionar quadrinhos novos nas pastas.
+
+**Android:** menu ⋮ → **Escanear dispositivo**.
+
+**Organização**
+
+- **Coleção:** vem do nome da pasta onde o quadrinho está. Você pode mudar quando quiser.
+- **Filtros:** Todos, Não lidos, Lendo, Lidos e Favoritos.
+- **Busca:** por título ou nome da coleção.
+- **Ordenar por:** Título, Mais recentes ou Última leitura.
+- **Indicadores na capa:** ✓ verde = lido, ★ = favorito, barra no rodapé = progresso de quem está sendo lido.
+
+**Menu de cada quadrinho** (botão direito no notebook, toque longo no Android):
+
+- Marcar como lido / não lido
+- Adicionar / tirar dos favoritos
+- Mudar coleção
+- Marcar a coleção inteira como lida (no notebook também como não lida)
+- Remover da biblioteca (**não apaga o arquivo**)
+
+**Lido, lendo, não lido:** o quadrinho vira **Lido** sozinho quando você chega na última página. Vira **Lendo**
+quando você passa da primeira. Dá para mudar na mão a qualquer momento. Ao reabrir um quadrinho lido, ele começa do início.
+
+### Lendo no notebook
+
+| Ação | Como |
+|---|---|
+| Próxima / anterior | `→` `←`, `Espaço` / `Backspace`, `PageDown` / `PageUp`, clique no terço direito / esquerdo da tela, roda do mouse (com zoom 100%) |
+| Primeira / última página | `Home` / `End` |
+| Pular para uma página | arrastar a barra de baixo |
+| Zoom | `+` `-`, `Ctrl` + roda, gesto de pinça no touchpad, botões **−** **+** |
+| Voltar ao tamanho da tela | tecla `0` ou botão **Ajustar** |
+| Ajustar pela largura | botão **Largura** |
+| Mover a página com zoom | arrastar com o mouse |
+| Modo duas páginas | `D` ou botão **Duas páginas** |
+| Modo mangá | `M` ou botão **Mangá** |
+| Salvar / remover marcador | `B` ou botão **Salvar página** |
+| Ir para um marcador | menu **Marcadores** |
+| Efeito ao virar | caixa **Efeito** na barra de cima |
+| Tela cheia | `F` ou `F11` |
+| Voltar para a biblioteca | `Esc` ou **◀ Biblioteca** |
+
+### Lendo no Android
+
+| Ação | Como |
+|---|---|
+| Próxima / anterior | tocar na lateral direita / esquerda, ou deslizar o dedo |
+| Abrir o menu (barras de cima e de baixo) | tocar no centro da tela |
+| Virar com o volume | tecla **volume −** = próxima, **volume +** = anterior |
+| Zoom | pinça ou toque duplo |
+| Pular para uma página | arrastar a barra de baixo |
+| Duas páginas / Mangá / Efeito | botões na barra de baixo |
+| Salvar página | botão **Salvar página** |
+| Ir para um marcador | botão **Marcadores** |
+
+### Detalhes dos modos
+
+- **Duas páginas:** a capa fica sozinha, como numa revista impressa. As demais viram pares (2-3, 4-5…). Páginas
+  largas (mais largas que altas, as páginas duplas) ficam sozinhas na tela.
+- **Mangá:** inverte a direção. A próxima página fica à esquerda, e no modo duas páginas a primeira página do par fica à direita.
+- **Marcadores:** são salvos por quadrinho. No modo duas páginas, salvar marca a primeira página do par.
+
+## Onde ficam os dados
+
+| | |
+|---|---|
+| Notebook | pasta `~/.leitor-hq` (no Windows: `C:\Users\SEU_USUARIO\.leitor-hq`) |
+| Android | armazenamento interno do app |
+
+Dentro: `library.json` (biblioteca, progresso, marcadores, favoritos), `covers/` (capas) e `cache/` (páginas
+descompactadas dos últimos quadrinhos abertos, para reabrir na hora; o app mantém só os 3 mais recentes).
+
+Para fazer backup da biblioteca no notebook, copie o `library.json`.
+
+> O progresso é ligado ao **caminho do arquivo**. Se você mover ou renomear um quadrinho, o app o enxerga como um
+> quadrinho novo e o progresso e os marcadores dele não acompanham.
+
+## Solução de problemas
+
+| Problema | Solução |
+|---|---|
+| `Unsupported class file major version 69` (ou 68, 67…) | O Gradle está rodando em um Java novo demais. Use o JDK 21 (veja *Instalar o JDK 21*) e rode `./gradlew --stop` antes de tentar de novo. |
+| Timeout ao baixar o Gradle ou as bibliotecas | Rede lenta. Rode o comando de novo (o Gradle retoma). Para aumentar o tempo limite, crie `~/.gradle/gradle.properties` com `systemProp.org.gradle.internal.http.connectionTimeout=120000` e `systemProp.org.gradle.internal.http.socketTimeout=120000`. |
+| Não baixa `junrar:8.1.2` | Em `core/build.gradle`, troque por `7.5.5`. Essa versão só lê RAR4. |
+| `SDK location not found` ao gerar o APK pelo terminal | Crie `local.properties` na raiz com `sdk.dir=/caminho/do/Android/Sdk`, ou gere o APK pelo Android Studio. |
+| Quadrinho com ⚠ **ilegível** | Arquivo corrompido, com senha ou RAR em vários volumes. Converta para `.cbz`. |
+| Uma página não abre no notebook | Formato raro de imagem (AVIF, JXL…). O app aceita JPG, PNG, GIF, BMP e WebP. |
+| A primeira abertura de um quadrinho demora | O app descompacta o quadrinho para o cache. As próximas aberturas são imediatas. |
+| O atalho do menu não abre | Rode o comando da linha `Exec=` direto no terminal para ver o erro. |
+
+## Estrutura do projeto
+
+```
+LeitorHQ/
+├── core/      Java puro: lê CBR/CBZ, biblioteca (JSON), progresso, cache, modo duas páginas
+├── desktop/   JavaFX (notebook): biblioteca em grade + leitor
+└── android/   App Android: ViewPager2 (virar página) + PhotoView (zoom)
+```
+
+O `core` concentra toda a lógica, e as duas telas só a chamam. Assim, notebook e celular leem os arquivos do mesmo jeito.
+
+**Como funciona por baixo**
+
+- O quadrinho é descompactado uma vez para uma pasta de cache, com as páginas numeradas em ordem natural (a página 2 vem antes da 10).
+  Só a página que está na tela vira imagem na memória, e as vizinhas são pré-carregadas.
+- O formato (ZIP ou RAR) é detectado pelos primeiros bytes do arquivo.
+- A biblioteca é um único `library.json`, gravado de forma segura (arquivo temporário e troca).
+
+## Limitações
+
+- Não lê `.cb7`, `.cbt`, PDF nem EPUB.
+- RAR protegido por senha ou em vários volumes não abre.
+- Não há sincronização de progresso entre notebook e celular (cada um tem a sua biblioteca).
+- No Android o app usa acesso a todos os arquivos, por isso não é indicado para a Play Store.
+
+## Tecnologias
+
+[JavaFX](https://openjfx.io) · [junrar](https://github.com/junrar/junrar) · [Gson](https://github.com/google/gson) ·
+[TwelveMonkeys ImageIO](https://github.com/haraldk/TwelveMonkeys) (WebP e JPEG CMYK no notebook) ·
+[PhotoView](https://github.com/Baseflow/PhotoView) · AndroidX (AppCompat, RecyclerView, ViewPager2)
