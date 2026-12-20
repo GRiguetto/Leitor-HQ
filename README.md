@@ -76,8 +76,8 @@ Ou troque o padrão do sistema (Linux): `sudo alternatives --config java`.
 ### 2. Baixar e gerar o programa
 
 ```bash
-git clone https://github.com/GRiguetto/LeitorHQ.git
-cd LeitorHQ
+git clone https://github.com/GRiguetto/Leitor-HQ.git
+cd Leitor-HQ
 chmod +x gradlew                    # só Linux/macOS
 ./gradlew :desktop:shadowJar        # Windows: gradlew.bat :desktop:shadowJar
 ```
