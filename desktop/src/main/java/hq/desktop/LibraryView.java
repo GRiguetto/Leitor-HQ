@@ -12,16 +12,21 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
 
 import java.io.File;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.prefs.Preferences;
 
-/** Tela da biblioteca: grade de capas, busca, filtros (lido/não lido/favoritos), coleções. */
+/** Tela da biblioteca: continuar lendo, grade de capas, busca, filtros, coleções, backup. */
 final class LibraryView extends BorderPane {
-    private static final double CARD_W = 150, COVER_H = 225;
     private static final String ALL_COLLECTIONS = "Todas as coleções";
+    private static final String[] COVER_SIZES = {"Pequenas", "Médias", "Grandes"};
+    private static final double[] COVER_WIDTHS = {110, 150, 200};
+    private static final double STRIP_W = 100;
+    private static final Preferences PREFS = Preferences.userNodeForPackage(LibraryView.class);
 
     private final App app;
     private final Library lib;
@@ -31,12 +36,17 @@ final class LibraryView extends BorderPane {
     private final ChoiceBox<Library.Filter> filterBox = new ChoiceBox<>();
     private final ChoiceBox<String> collBox = new ChoiceBox<>();
     private final ChoiceBox<Library.Sort> sortBox = new ChoiceBox<>();
+    private final ChoiceBox<String> sizeBox = new ChoiceBox<>();
     private final Label status = new Label();
     private final Label empty = new Label("Nenhum quadrinho ainda.\nClique em “Adicionar pasta” e escolha onde estão seus .cbr / .cbz.");
+    private final VBox recentBox = new VBox(6);
+    private final HBox recentRow = new HBox(12);
     private final List<Card> cards = new ArrayList<>();
     private final Map<String, Card> cardById = new HashMap<>();
+    private final Map<String, Card> recentById = new HashMap<>();
     private final ExecutorService coverPool = Executors.newFixedThreadPool(2, daemon("covers"));
     private final ExecutorService indexPool = Executors.newSingleThreadExecutor(daemon("index"));
+    private double cardW;
     private boolean updatingBoxes;
     private boolean visibleQueued;
     private String baseStatus = "";
@@ -45,34 +55,71 @@ final class LibraryView extends BorderPane {
     LibraryView(App app, Library lib) {
         this.app = app;
         this.lib = lib;
+        int sizeIdx = Math.max(0, Math.min(PREFS.getInt("coverSize", 1), COVER_SIZES.length - 1));
+        cardW = COVER_WIDTHS[sizeIdx];
 
         Button add = new Button("Adicionar pasta");
         add.setOnAction(e -> addFolder());
         Button rescan = new Button("Reescanear");
         rescan.setOnAction(e -> scan(savedFolders()));
         search.setPromptText("Buscar título ou coleção…");
-        search.setPrefWidth(230);
+        search.setPrefWidth(210);
         filterBox.getItems().addAll(Library.Filter.values());
         filterBox.setValue(Library.Filter.ALL);
         sortBox.getItems().addAll(Library.Sort.values());
         sortBox.setValue(Library.Sort.TITLE);
         collBox.setValue(ALL_COLLECTIONS);
-        collBox.setPrefWidth(190);
+        collBox.setPrefWidth(180);
+        sizeBox.getItems().addAll(COVER_SIZES);
+        sizeBox.setValue(COVER_SIZES[sizeIdx]);
+
+        MenuButton backup = new MenuButton("Backup");
+        MenuItem exp = new MenuItem("Exportar biblioteca…");
+        exp.setOnAction(e -> exportLibrary());
+        MenuItem imp = new MenuItem("Importar biblioteca…");
+        imp.setOnAction(e -> importLibrary());
+        MenuItem auto = new MenuItem("Onde ficam os backups automáticos…");
+        auto.setOnAction(e -> info("Backups automáticos",
+                "Uma cópia por dia (as 7 mais recentes) fica em:\n" + lib.backupDir().getAbsolutePath()));
+        backup.getItems().addAll(exp, imp, new SeparatorMenuItem(), auto);
 
         search.textProperty().addListener((o, a, b) -> refresh());
         filterBox.valueProperty().addListener((o, a, b) -> { if (!updatingBoxes) refresh(); });
         collBox.valueProperty().addListener((o, a, b) -> { if (!updatingBoxes) refresh(); });
         sortBox.valueProperty().addListener((o, a, b) -> { if (!updatingBoxes) refresh(); });
+        sizeBox.valueProperty().addListener((o, a, b) -> {
+            int i = Math.max(0, Arrays.asList(COVER_SIZES).indexOf(b));
+            cardW = COVER_WIDTHS[i];
+            PREFS.putInt("coverSize", i);
+            refreshKeepScroll();
+        });
 
-        ToolBar bar = new ToolBar(add, rescan, new Separator(), search, new Label("Mostrar:"), filterBox,
-                collBox, new Label("Ordem:"), sortBox);
+        ToolBar bar = new ToolBar(add, rescan, backup, new Separator(), search, new Label("Mostrar:"), filterBox,
+                collBox, new Label("Ordem:"), sortBox, new Label("Capas:"), sizeBox);
         setTop(bar);
 
         tile.setPadding(new Insets(18));
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         empty.getStyleClass().add("empty-hint");
-        StackPane center = new StackPane(scroll, empty);
+        StackPane grid = new StackPane(scroll, empty);
+
+        Label recentTitle = new Label("Continuar lendo");
+        recentTitle.getStyleClass().add("section-title");
+        recentRow.setPadding(new Insets(0, 0, 4, 0));
+        ScrollPane recentScroll = new ScrollPane(recentRow);
+        recentScroll.setFitToHeight(true);
+        recentScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        recentScroll.setPrefViewportHeight(STRIP_W * 1.5 + 70);
+        recentScroll.setMinHeight(STRIP_W * 1.5 + 92);
+        recentScroll.setMaxHeight(STRIP_W * 1.5 + 92);
+        recentBox.setPadding(new Insets(12, 18, 0, 18));
+        recentBox.getChildren().addAll(recentTitle, recentScroll);
+        recentBox.setVisible(false);
+        recentBox.setManaged(false);
+
+        VBox center = new VBox(recentBox, grid);
+        VBox.setVgrow(grid, Priority.ALWAYS);
         setCenter(center);
 
         status.getStyleClass().add("status");
@@ -117,12 +164,30 @@ final class LibraryView extends BorderPane {
         cards.clear();
         cardById.clear();
         for (Comic c : list) {
-            Card card = new Card(c);
+            Card card = new Card(c, cardW);
             cards.add(card);
             cardById.put(c.id, card);
         }
+        tile.setPrefTileWidth(cardW);
         tile.getChildren().setAll(cards);
         empty.setVisible(all.isEmpty());
+
+        // "Continuar lendo": só aparece na visão geral, sem busca nem filtro
+        recentRow.getChildren().clear();
+        recentById.clear();
+        boolean general = filterBox.getValue() == Library.Filter.ALL && col == null
+                && search.getText().trim().isEmpty();
+        List<Comic> recent = general ? Library.recent(all, 12) : Collections.emptyList();
+        for (Comic c : recent) {
+            Card card = new Card(c, STRIP_W);
+            card.load();
+            recentRow.getChildren().add(card);
+            recentById.put(c.id, card);
+        }
+        boolean showRecent = !recent.isEmpty();
+        recentBox.setVisible(showRecent);
+        recentBox.setManaged(showRecent);
+
         long read = all.stream().filter(c -> c.read).count();
         baseStatus = list.size() + " de " + all.size() + " quadrinhos  ·  " + read + " lidos";
         renderStatus();
@@ -149,59 +214,67 @@ final class LibraryView extends BorderPane {
         double bottom = top + vh + 1000;
         for (Card c : cards) {
             double y = c.getLayoutY();
-            if (y + 330 >= top && y <= bottom) c.load(); else c.unload();
+            if (y + c.coverH + 90 >= top && y <= bottom) c.load(); else c.unload();
         }
     }
 
     private final class Card extends VBox {
         final Comic c;
+        final double w;
+        final double coverH;
         final ImageView iv = new ImageView();
         final Label sub = new Label();
         final Label badge = new Label("✓");
         final Label star = new Label("★");
+        final Label later = new Label("DEPOIS");
         final ProgressBar bar = new ProgressBar();
         boolean loaded;
 
-        Card(Comic c) {
+        Card(Comic c, double w) {
             this.c = c;
+            this.w = w;
+            this.coverH = w * 1.5;
             getStyleClass().add("card");
             setSpacing(5);
-            setMinWidth(CARD_W);
-            setPrefWidth(CARD_W);
-            setMaxWidth(CARD_W);
+            setMinWidth(w);
+            setPrefWidth(w);
+            setMaxWidth(w);
 
-            iv.setFitWidth(CARD_W);
-            iv.setFitHeight(COVER_H);
+            iv.setFitWidth(w);
+            iv.setFitHeight(coverH);
             iv.setPreserveRatio(true);
             iv.setSmooth(true);
 
             Label ph = new Label(c.title);
             ph.setWrapText(true);
-            ph.setMaxWidth(CARD_W - 24);
+            ph.setMaxWidth(w - 24);
             ph.getStyleClass().add("placeholder");
             ph.visibleProperty().bind(iv.imageProperty().isNull());
 
             badge.getStyleClass().add("badge");
             star.getStyleClass().add("star");
+            later.getStyleClass().add("later");
             bar.getStyleClass().add("thin-bar");
-            bar.setPrefWidth(CARD_W);
-            bar.setMaxWidth(CARD_W);
+            bar.setPrefWidth(w);
+            bar.setMaxWidth(w);
 
-            StackPane cover = new StackPane(ph, iv, star, badge, bar);
+            StackPane cover = new StackPane(ph, iv, star, badge, later, bar);
             cover.getStyleClass().add("cover");
-            cover.setMinSize(CARD_W, COVER_H);
-            cover.setPrefSize(CARD_W, COVER_H);
-            cover.setMaxSize(CARD_W, COVER_H);
+            cover.setMinSize(w, coverH);
+            cover.setPrefSize(w, coverH);
+            cover.setMaxSize(w, coverH);
             StackPane.setAlignment(badge, Pos.TOP_RIGHT);
             StackPane.setMargin(badge, new Insets(6));
             StackPane.setAlignment(star, Pos.TOP_LEFT);
             StackPane.setMargin(star, new Insets(4, 0, 0, 8));
+            StackPane.setAlignment(later, Pos.BOTTOM_LEFT);
+            StackPane.setMargin(later, new Insets(0, 0, 10, 6));
             StackPane.setAlignment(bar, Pos.BOTTOM_CENTER);
 
             Label title = new Label(c.title);
             title.getStyleClass().add("card-title");
             title.setWrapText(true);
-            title.setMaxWidth(CARD_W);
+            title.setMaxWidth(w);
             title.setMinHeight(34);
             title.setMaxHeight(34);
             sub.getStyleClass().add("card-sub");
@@ -219,6 +292,7 @@ final class LibraryView extends BorderPane {
         void update() {
             badge.setVisible(c.read);
             star.setVisible(c.favorite);
+            later.setVisible(c.readLater);
             bar.setVisible(c.status() == Comic.Status.READING);
             bar.setProgress(c.progressPercent() / 100.0);
             String pages;
@@ -262,6 +336,19 @@ final class LibraryView extends BorderPane {
             read.setOnAction(e -> { c.markRead(!c.read); lib.save(); refreshKeepScroll(); });
             MenuItem fav = new MenuItem(c.favorite ? "Tirar dos favoritos" : "Adicionar aos favoritos");
             fav.setOnAction(e -> { c.favorite = !c.favorite; lib.save(); refreshKeepScroll(); });
+            MenuItem laterItem = new MenuItem(c.readLater ? "Tirar de “Ler depois”" : "Adicionar a “Ler depois”");
+            laterItem.setOnAction(e -> { c.readLater = !c.readLater; lib.save(); refreshKeepScroll(); });
+            MenuItem rename = new MenuItem("Renomear…");
+            rename.setOnAction(e -> {
+                TextInputDialog d = new TextInputDialog(c.title);
+                d.setTitle("Renomear");
+                d.setHeaderText("Novo título para “" + c.title + "”");
+                d.setContentText("Título:");
+                d.showAndWait().ifPresent(v -> {
+                    String s = v.trim();
+                    if (!s.isEmpty()) { c.title = s; lib.save(); refreshKeepScroll(); }
+                });
+            });
             MenuItem col = new MenuItem("Mudar coleção…");
             col.setOnAction(e -> {
                 TextInputDialog d = new TextInputDialog(c.collection);
@@ -291,8 +378,49 @@ final class LibraryView extends BorderPane {
                 lib.save();
                 refreshKeepScroll();
             });
-            return new ContextMenu(open, new SeparatorMenuItem(), read, fav, col, allRead, allUnread,
-                    new SeparatorMenuItem(), remove);
+            return new ContextMenu(open, new SeparatorMenuItem(), read, fav, laterItem, rename, col, allRead,
+                    allUnread, new SeparatorMenuItem(), remove);
+        }
+    }
+
+    // ---------------------------------------------------------- backup/troca
+
+    private void info(String title, String text) {
+        Alert a = new Alert(Alert.AlertType.INFORMATION, text);
+        a.setTitle(title);
+        a.setHeaderText(null);
+        a.showAndWait();
+    }
+
+    private void exportLibrary() {
+        FileChooser ch = new FileChooser();
+        ch.setTitle("Exportar biblioteca");
+        ch.setInitialFileName("leitor-hq-backup.json");
+        ch.getExtensionFilters().add(new FileChooser.ExtensionFilter("Backup do Leitor HQ (*.json)", "*.json"));
+        File f = ch.showSaveDialog(app.stage());
+        if (f == null) return;
+        try {
+            lib.exportTo(f);
+            info("Backup salvo", "Biblioteca exportada para:\n" + f.getAbsolutePath());
+        } catch (Exception e) {
+            new Alert(Alert.AlertType.ERROR, "Não consegui exportar:\n" + e.getMessage()).showAndWait();
+        }
+    }
+
+    private void importLibrary() {
+        FileChooser ch = new FileChooser();
+        ch.setTitle("Importar biblioteca");
+        ch.getExtensionFilters().add(new FileChooser.ExtensionFilter("Backup do Leitor HQ (*.json)", "*.json"));
+        File f = ch.showOpenDialog(app.stage());
+        if (f == null) return;
+        try {
+            Library.ImportResult r = lib.importFrom(f);
+            refresh();
+            indexPending();
+            info("Importação concluída", r.updated + " quadrinho(s) com progresso atualizado\n"
+                    + r.added + " adicionado(s)\n" + r.skipped + " ignorado(s) (arquivo não existe neste computador)");
+        } catch (Exception e) {
+            new Alert(Alert.AlertType.ERROR, "Não consegui importar:\n" + e.getMessage()).showAndWait();
         }
     }
 
@@ -348,8 +476,10 @@ final class LibraryView extends BorderPane {
                 }
                 final int d = done;
                 Platform.runLater(() -> {
-                    Card card = cardById.get(c.id);
-                    if (card != null) { card.update(); card.reloadCover(); }
+                    for (Map<String, Card> m : Arrays.asList(cardById, recentById)) {
+                        Card card = m.get(c.id);
+                        if (card != null) { card.update(); card.reloadCover(); }
+                    }
                     setExtra("Indexando " + d + " / " + total);
                 });
                 if (done % 20 == 0) lib.save();

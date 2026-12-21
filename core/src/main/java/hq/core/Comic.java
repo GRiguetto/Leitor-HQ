@@ -22,6 +22,8 @@ public class Comic {
     public int lastPage;
     public boolean read;
     public boolean favorite;
+    /** Lista "Ler depois". */
+    public boolean readLater;
     public boolean hasCover;
     public long addedAt;
     public long lastOpenedAt;

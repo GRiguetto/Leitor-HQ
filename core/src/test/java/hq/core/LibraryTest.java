@@ -1,0 +1,174 @@
+package hq.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LibraryTest {
+    @TempDir File tmp;
+
+    private Library newLib() { return new Library(new File(tmp, "data/library.json")); }
+
+    @Test
+    void escaneiaPastasESubpastasEUsaAPastaComoColecao() throws IOException {
+        TestFiles.cbz(new File(tmp, "hq/Batman"), "Batman_01.cbz", "1.jpg");
+        TestFiles.cbz(new File(tmp, "hq/Batman/extras"), "Especial.cbz", "1.jpg");
+        Library lib = newLib();
+        assertEquals(2, lib.scan(Collections.singletonList(new File(tmp, "hq")), null));
+        assertEquals(0, lib.scan(Collections.singletonList(new File(tmp, "hq")), null)); // não duplica
+        Comic c = lib.all().stream().filter(x -> x.title.equals("Batman 01")).findFirst().orElse(null);
+        assertNotNull(c);
+        assertEquals("Batman", c.collection);
+    }
+
+    @Test
+    void salvaERecarregaProgressoEMarcadores() throws IOException {
+        TestFiles.cbz(new File(tmp, "hq"), "a.cbz", "1.jpg");
+        Library lib = newLib();
+        lib.scan(Collections.singletonList(new File(tmp, "hq")), null);
+        Comic c = lib.all().get(0);
+        c.pageCount = 10;
+        c.lastPage = 4;
+        c.favorite = true;
+        c.readLater = true;
+        c.toggleBookmark(7);
+        lib.save();
+
+        Library lib2 = Library.load(new File(tmp, "data/library.json"));
+        Comic c2 = lib2.get(c.id);
+        assertEquals(4, c2.lastPage);
+        assertTrue(c2.favorite && c2.readLater);
+        assertEquals(Collections.singletonList(7), c2.bookmarks);
+        assertEquals(Comic.Status.READING, c2.status());
+    }
+
+    @Test
+    void removeQuemSumiuDasPastasEscaneadas() throws IOException {
+        File f = TestFiles.cbz(new File(tmp, "hq"), "a.cbz", "1.jpg");
+        Library lib = newLib();
+        lib.scan(Collections.singletonList(new File(tmp, "hq")), null);
+        assertEquals(1, lib.all().size());
+        assertTrue(f.delete());
+        lib.scan(Collections.singletonList(new File(tmp, "hq")), null);
+        assertEquals(0, lib.all().size());
+    }
+
+    @Test
+    void filtrosBuscaEOrdenacao() {
+        Library lib = newLib();
+        Comic a = comic("a", "Alfa 2", "X");
+        Comic b = comic("b", "Alfa 10", "X");
+        Comic c = comic("c", "Beta", "Y");
+        b.markRead(true);
+        c.favorite = true;
+        a.readLater = true;
+        List<Comic> all = java.util.Arrays.asList(a, b, c);
+
+        assertEquals(1, Library.query(all, Library.Filter.READ, null, "", Library.Sort.TITLE).size());
+        assertEquals(2, Library.query(all, Library.Filter.UNREAD, null, "", Library.Sort.TITLE).size());
+        assertEquals("Beta", Library.query(all, Library.Filter.FAVORITES, null, "", Library.Sort.TITLE).get(0).title);
+        assertEquals("Alfa 2", Library.query(all, Library.Filter.READ_LATER, null, "", Library.Sort.TITLE).get(0).title);
+        assertEquals(2, Library.query(all, Library.Filter.ALL, "X", "", Library.Sort.TITLE).size());
+        assertEquals(1, Library.query(all, Library.Filter.ALL, null, "beta", Library.Sort.TITLE).size());
+        // ordem natural: "Alfa 2" antes de "Alfa 10" (dentro da coleção X)
+        assertEquals("Alfa 2", Library.query(all, Library.Filter.ALL, "X", "", Library.Sort.TITLE).get(0).title);
+    }
+
+    @Test
+    void continuarLendoMostraSoOsComecadosENaoTerminadosEmOrdemRecente() {
+        Comic a = comic("a", "A", "X");
+        Comic b = comic("b", "B", "X");
+        Comic c = comic("c", "C", "X");
+        Comic d = comic("d", "D", "X");
+        a.lastOpenedAt = 100;
+        b.lastOpenedAt = 300;
+        c.lastOpenedAt = 200;
+        c.markRead(true);       // terminado: não entra
+        // d nunca foi aberto: não entra
+        List<Comic> r = Library.recent(java.util.Arrays.asList(a, b, c, d), 10);
+        assertEquals(2, r.size());
+        assertEquals("B", r.get(0).title);
+        assertEquals(1, Library.recent(java.util.Arrays.asList(a, b), 1).size());
+    }
+
+    @Test
+    void backupAutomaticoEUmPorDia() throws IOException {
+        Library lib = newLib();
+        lib.save();   // cria o arquivo
+        lib.save();   // agora existe arquivo: faz o backup do dia
+        lib.save();   // não faz de novo
+        File[] backups = lib.backupDir().listFiles();
+        assertNotNull(backups);
+        assertEquals(1, backups.length);
+    }
+
+    @Test
+    void exportaEImportaCasandoPorCaminhoEPorTitulo() throws IOException {
+        // Aparelho A: leu o quadrinho até a página 8 e salvou a 3
+        Library a = new Library(new File(tmp, "a/library.json"));
+        Comic ca = comic("idA", "Batman 01", "Batman");
+        ca.pageCount = 20;
+        ca.lastPage = 8;
+        ca.lastOpenedAt = 500;
+        ca.favorite = true;
+        ca.toggleBookmark(3);
+        a.putForTest(ca);
+        File backup = new File(tmp, "backup.json");
+        a.exportTo(backup);
+
+        // Aparelho B: mesmo quadrinho, outro caminho (id diferente), com outro marcador e progresso mais antigo
+        Library b = new Library(new File(tmp, "b/library.json"));
+        Comic cb = comic("idB", "Batman 01", "Batman");
+        cb.pageCount = 20;
+        cb.lastPage = 2;
+        cb.lastOpenedAt = 100;
+        cb.toggleBookmark(15);
+        b.putForTest(cb);
+
+        Library.ImportResult r = b.importFrom(backup);
+        assertEquals(1, r.updated);
+        Comic merged = b.get("idB");
+        assertEquals(8, merged.lastPage);        // ficou o progresso mais recente
+        assertTrue(merged.favorite);
+        assertEquals(java.util.Arrays.asList(3, 15), merged.bookmarks);
+    }
+
+    @Test
+    void importacaoIgnoraArquivoInvalido() throws IOException {
+        File bad = new File(tmp, "ruim.json");
+        Files.write(bad.toPath(), "isto não é json".getBytes("UTF-8"));
+        assertThrows(IOException.class, () -> newLib().importFrom(bad));
+    }
+
+    @Test
+    void marcarComoLidoEDesmarcar() {
+        Comic c = comic("a", "A", "X");
+        c.pageCount = 10;
+        c.markRead(true);
+        assertEquals(Comic.Status.READ, c.status());
+        assertEquals(9, c.lastPage);
+        c.markRead(false);
+        assertEquals(Comic.Status.UNREAD, c.status());
+        assertFalse(c.read);
+        assertEquals(0, c.lastPage);
+    }
+
+    private static Comic comic(String id, String title, String collection) {
+        Comic c = new Comic();
+        c.id = id;
+        c.title = title;
+        c.collection = collection;
+        c.path = "/inexistente/" + id;
+        return c;
+    }
+}

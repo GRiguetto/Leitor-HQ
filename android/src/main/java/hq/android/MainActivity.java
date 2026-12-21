@@ -20,7 +20,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -46,24 +48,29 @@ import hq.core.Comic;
 import hq.core.ComicArchive;
 import hq.core.Library;
 
-/** Biblioteca: grade de capas, busca, filtros, coleções, lido/não lido, favoritos. */
+/** Biblioteca: continuar lendo, grade de capas, busca, filtros, coleções, lido/não lido, backup. */
 public class MainActivity extends AppCompatActivity {
     private static final String ALL_COLLECTIONS = "Todas as coleções";
     private static final int REQ_STORAGE = 7;
+    private static final String BACKUP_NAME = "LeitorHQ-backup.json";
 
     private final List<Comic> shown = new ArrayList<>();
     private Library.Filter filter = Library.Filter.ALL;
     private Library.Sort sort = Library.Sort.TITLE;
     private String collection = null;
     private String query = "";
-    private boolean pendingScan, updatingSpinners;
+    private boolean updatingSpinners;
+    /** Ação que espera a permissão de arquivos (escanear, exportar, importar). */
+    private Runnable pendingAfterAccess;
     private List<String> collItems = new ArrayList<>();
 
     private RecyclerView rv;
+    private GridLayoutManager grid;
     private ComicAdapter adapter;
     private TextView status, empty;
     private ProgressBar busy;
     private Spinner filterSpinner, collSpinner;
+    private LinearLayout recentBar, recentRow;
     private int span, colWidth;
 
     private final LruCache<String, Bitmap> thumbs = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -73,9 +80,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        span = Math.max(2, Math.round(screenW / (float) dp(130)));
-        colWidth = (screenW - dp(8)) / span - dp(12);
+        computeColumns();
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -121,9 +126,28 @@ public class MainActivity extends AppCompatActivity {
         status.setPadding(dp(12), dp(2), dp(12), dp(4));
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
+        // "Continuar lendo": faixa horizontal com os quadrinhos começados
+        recentBar = new LinearLayout(this);
+        recentBar.setOrientation(LinearLayout.VERTICAL);
+        recentBar.setPadding(dp(12), dp(4), dp(12), dp(6));
+        TextView recentTitle = new TextView(this);
+        recentTitle.setText("Continuar lendo");
+        recentTitle.setTextSize(14);
+        recentTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        recentBar.addView(recentTitle);
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        recentRow = new LinearLayout(this);
+        recentRow.setOrientation(LinearLayout.HORIZONTAL);
+        hsv.addView(recentRow);
+        recentBar.addView(hsv, new LinearLayout.LayoutParams(-1, -2));
+        recentBar.setVisibility(View.GONE);
+        root.addView(recentBar, new LinearLayout.LayoutParams(-1, -2));
+
         FrameLayout body = new FrameLayout(this);
         rv = new RecyclerView(this);
-        rv.setLayoutManager(new GridLayoutManager(this, span));
+        grid = new GridLayoutManager(this, span);
+        rv.setLayoutManager(grid);
         rv.setPadding(dp(4), dp(4), dp(4), dp(4));
         rv.setClipToPadding(false);
         adapter = new ComicAdapter();
@@ -145,14 +169,25 @@ public class MainActivity extends AppCompatActivity {
         indexPending();
     }
 
+    private void computeColumns() {
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int c = new hq.android.Settings(this).columns();
+        span = c > 0 ? c : Math.max(2, Math.round(screenW / (float) dp(130)));
+        colWidth = (screenW - dp(8)) / span - dp(12);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingScan && hasAccess()) {
-            pendingScan = false;
-            startScan();
+        if (pendingAfterAccess != null && hasAccess()) {
+            Runnable r = pendingAfterAccess;
+            pendingAfterAccess = null;
+            r.run();
         }
-        refresh(); // atualiza progresso/lido ao voltar do leitor
+        computeColumns();
+        grid.setSpanCount(span);
+        thumbs.evictAll(); // capas podem ter mudado
+        refresh();         // atualiza progresso/lido ao voltar do leitor ou das configurações
     }
 
     // -------------------------------------------------------------------- menu
@@ -169,12 +204,11 @@ public class MainActivity extends AppCompatActivity {
             @Override public boolean onQueryTextChange(String q) { query = q == null ? "" : q; refresh(); return true; }
         });
         s.setActionView(sv);
-        MenuItem scan = menu.add(0, 2, 1, "Escanear dispositivo");
-        scan.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
-        MenuItem order = menu.add(0, 3, 2, "Ordenar por…");
-        order.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
-        MenuItem cfg = menu.add(0, 4, 3, "Configurações");
-        cfg.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        String[] names = {"Escanear dispositivo", "Ordenar por…", "Configurações", "Exportar biblioteca", "Importar biblioteca"};
+        for (int i = 0; i < names.length; i++) {
+            MenuItem it = menu.add(0, 2 + i, 1 + i, names[i]);
+            it.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        }
         return true;
     }
 
@@ -184,6 +218,8 @@ public class MainActivity extends AppCompatActivity {
             case 2: startScan(); return true;
             case 3: pickSort(); return true;
             case 4: startActivity(new Intent(this, SettingsActivity.class)); return true;
+            case 5: exportLibrary(); return true;
+            case 6: importLibrary(); return true;
             default: return super.onOptionsItemSelected(item);
         }
     }
@@ -227,6 +263,77 @@ public class MainActivity extends AppCompatActivity {
         long read = 0;
         for (Comic c : all) if (c.read) read++;
         status.setText(shown.size() + " de " + all.size() + " quadrinhos  ·  " + read + " lidos");
+        refreshRecent(all);
+    }
+
+    /** A faixa "Continuar lendo" só aparece na visão geral (sem filtro, coleção ou busca). */
+    private void refreshRecent(List<Comic> all) {
+        recentRow.removeAllViews();
+        boolean general = filter == Library.Filter.ALL && collection == null && query.trim().isEmpty();
+        List<Comic> recent = general ? Library.recent(all, 12) : new ArrayList<Comic>();
+        for (Comic c : recent) recentRow.addView(recentCard(c));
+        recentBar.setVisibility(recent.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private View recentCard(final Comic c) {
+        int w = dp(92);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
+        lp.setMargins(0, dp(4), dp(10), 0);
+        card.setLayoutParams(lp);
+
+        FrameLayout cover = new FrameLayout(this);
+        cover.setBackgroundColor(Color.parseColor("#34353B"));
+        ImageView img = new ImageView(this);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cover.addView(img, new FrameLayout.LayoutParams(-1, -1));
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setProgress(c.progressPercent());
+        cover.addView(bar, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
+        card.addView(cover, new LinearLayout.LayoutParams(w, (int) (w * 1.5f)));
+
+        TextView title = new TextView(this);
+        title.setText(c.title);
+        title.setTextSize(11);
+        title.setTextColor(Color.parseColor("#ECECF1"));
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setPadding(0, dp(3), 0, 0);
+        card.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        loadThumb(c, img, null);
+        card.setOnClickListener(v -> open(c));
+        card.setOnLongClickListener(v -> { showActions(c); return true; });
+        return card;
+    }
+
+    /** Põe a capa na imagem (do cache de memória ou do arquivo). */
+    private void loadThumb(final Comic c, final ImageView img, final View placeholder) {
+        img.setImageBitmap(null);
+        img.setTag(c.id);
+        if (placeholder != null) placeholder.setVisibility(View.VISIBLE);
+        Bitmap cached = thumbs.get(c.id);
+        if (cached != null) {
+            img.setImageBitmap(cached);
+            if (placeholder != null) placeholder.setVisibility(View.GONE);
+            return;
+        }
+        if (!c.hasCover) return;
+        final File cf = new File(HqApp.coversDir, c.id + ".jpg");
+        HqApp.IO.submit(() -> {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
+            Bitmap t = BitmapFactory.decodeFile(cf.getPath(), o);
+            if (t == null) return;
+            thumbs.put(c.id, t);
+            runOnUiThread(() -> {
+                if (c.id.equals(img.getTag())) {
+                    img.setImageBitmap(t);
+                    if (placeholder != null) placeholder.setVisibility(View.GONE);
+                }
+            });
+        });
     }
 
     private void open(Comic c) {
@@ -239,47 +346,50 @@ public class MainActivity extends AppCompatActivity {
         startActivity(i);
     }
 
-    private void showActions(Comic c) {
-        String[] items = {
-                c.read ? "Marcar como não lido" : "Marcar como lido",
-                c.favorite ? "Tirar dos favoritos" : "Adicionar aos favoritos",
-                "Mudar coleção…",
-                "Marcar a coleção inteira como lida",
-                "Remover da biblioteca (não apaga o arquivo)"
-        };
+    private void saveAndRefresh() {
+        HqApp.IO.submit(() -> HqApp.library.save());
+        refresh();
+    }
+
+    private void showActions(final Comic c) {
+        final List<String> labels = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        labels.add(c.read ? "Marcar como não lido" : "Marcar como lido");
+        acts.add(() -> { c.markRead(!c.read); saveAndRefresh(); });
+        labels.add(c.favorite ? "Tirar dos favoritos" : "Adicionar aos favoritos");
+        acts.add(() -> { c.favorite = !c.favorite; saveAndRefresh(); });
+        labels.add(c.readLater ? "Tirar de “Ler depois”" : "Adicionar a “Ler depois”");
+        acts.add(() -> { c.readLater = !c.readLater; saveAndRefresh(); });
+        labels.add("Renomear…");
+        acts.add(() -> askText("Renomear", c.title, s -> { c.title = s; saveAndRefresh(); }));
+        labels.add("Mudar coleção…");
+        acts.add(() -> askText("Coleção", c.collection, s -> { c.collection = s; saveAndRefresh(); }));
+        labels.add("Marcar a coleção inteira como lida");
+        acts.add(() -> {
+            for (Comic o : HqApp.library.all()) if (Objects.equals(o.collection, c.collection)) o.markRead(true);
+            saveAndRefresh();
+        });
+        labels.add("Remover da biblioteca (não apaga o arquivo)");
+        acts.add(() -> { HqApp.library.remove(c.id); saveAndRefresh(); });
+
         new AlertDialog.Builder(this)
                 .setTitle(c.title)
-                .setItems(items, (d, which) -> {
-                    switch (which) {
-                        case 0: c.markRead(!c.read); break;
-                        case 1: c.favorite = !c.favorite; break;
-                        case 2: askCollection(c); return;
-                        case 3:
-                            for (Comic o : HqApp.library.all())
-                                if (Objects.equals(o.collection, c.collection)) o.markRead(true);
-                            break;
-                        default: HqApp.library.remove(c.id);
-                    }
-                    HqApp.IO.submit(() -> HqApp.library.save());
-                    refresh();
-                })
+                .setItems(labels.toArray(new String[0]), (d, which) -> acts.get(which).run())
                 .show();
     }
 
-    private void askCollection(Comic c) {
-        final android.widget.EditText et = new android.widget.EditText(this);
-        et.setText(c.collection);
+    private interface TextCallback { void onText(String s); }
+
+    private void askText(String title, String initial, final TextCallback cb) {
+        final EditText et = new EditText(this);
+        et.setText(initial);
         et.setSelectAllOnFocus(true);
         new AlertDialog.Builder(this)
-                .setTitle("Coleção")
+                .setTitle(title)
                 .setView(et)
                 .setPositiveButton("Salvar", (d, w) -> {
                     String s = et.getText().toString().trim();
-                    if (!s.isEmpty()) {
-                        c.collection = s;
-                        HqApp.IO.submit(() -> HqApp.library.save());
-                        refresh();
-                    }
+                    if (!s.isEmpty()) cb.onText(s);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -289,15 +399,16 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean hasAccess() {
         if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
-        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void requestAccess() {
-        pendingScan = true;
+    private void requestAccess(Runnable after) {
+        pendingAfterAccess = after;
         if (Build.VERSION.SDK_INT >= 30) {
             new AlertDialog.Builder(this)
                     .setTitle("Permissão necessária")
-                    .setMessage("Para achar seus quadrinhos, o app precisa de acesso a todos os arquivos. "
+                    .setMessage("Para achar seus quadrinhos e salvar backups, o app precisa de acesso a todos os arquivos. "
                             + "Na próxima tela, ative “Permitir acesso para gerenciar todos os arquivos” e volte.")
                     .setPositiveButton("Abrir configuração", (d, w) -> {
                         try {
@@ -307,22 +418,20 @@ public class MainActivity extends AppCompatActivity {
                             startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
                         }
                     })
-                    .setNegativeButton("Cancelar", (d, w) -> pendingScan = false)
+                    .setNegativeButton("Cancelar", (d, w) -> pendingAfterAccess = null)
                     .show();
         } else {
-            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, REQ_STORAGE);
+            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int code, @NonNull String[] perms, @NonNull int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
-        if (code == REQ_STORAGE && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            pendingScan = false;
-            startScan();
-        } else {
-            pendingScan = false;
-        }
+        Runnable r = pendingAfterAccess;
+        pendingAfterAccess = null;
+        if (code == REQ_STORAGE && r != null && hasAccess()) r.run();
     }
 
     private List<File> storageRoots() {
@@ -341,7 +450,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startScan() {
-        if (!hasAccess()) { requestAccess(); return; }
+        if (!hasAccess()) { requestAccess(this::startScan); return; }
         busy.setVisibility(View.VISIBLE);
         status.setText("Procurando quadrinhos…");
         final List<File> roots = storageRoots();
@@ -354,6 +463,55 @@ public class MainActivity extends AppCompatActivity {
                 refresh();
                 Toast.makeText(this, added + " novos quadrinhos", Toast.LENGTH_SHORT).show();
                 indexPending();
+            });
+        });
+    }
+
+    // ----------------------------------------------------------- backup / troca
+
+    private File backupFile() {
+        return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), BACKUP_NAME);
+    }
+
+    private void exportLibrary() {
+        if (!hasAccess()) { requestAccess(this::exportLibrary); return; }
+        final File f = backupFile();
+        HqApp.IO.submit(() -> {
+            String msg;
+            try {
+                HqApp.library.exportTo(f);
+                msg = "Backup salvo em Download/" + BACKUP_NAME;
+            } catch (Exception e) {
+                msg = "Não consegui exportar: " + e.getMessage();
+            }
+            final String m = msg;
+            runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+        });
+    }
+
+    private void importLibrary() {
+        if (!hasAccess()) { requestAccess(this::importLibrary); return; }
+        final File f = backupFile();
+        if (!f.isFile()) {
+            Toast.makeText(this, "Coloque o arquivo " + BACKUP_NAME + " na pasta Download e tente de novo.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        HqApp.IO.submit(() -> {
+            String msg;
+            try {
+                Library.ImportResult r = HqApp.library.importFrom(f);
+                msg = r.updated + " com progresso atualizado, " + r.added + " adicionado(s), "
+                        + r.skipped + " ignorado(s) (arquivo não existe neste aparelho)";
+            } catch (Exception e) {
+                msg = "Não consegui importar: " + e.getMessage();
+            }
+            final String m = msg;
+            runOnUiThread(() -> {
+                refresh();
+                indexPending();
+                new AlertDialog.Builder(this).setTitle("Importação").setMessage(m)
+                        .setPositiveButton("OK", null).show();
             });
         });
     }
@@ -399,7 +557,7 @@ public class MainActivity extends AppCompatActivity {
         Comic comic;
         FrameLayout cover;
         ImageView img;
-        TextView placeholder, badge, star, title, sub;
+        TextView placeholder, badge, star, later, title, sub;
         ProgressBar bar;
         Holder(View v) { super(v); }
     }
@@ -448,6 +606,20 @@ public class MainActivity extends AppCompatActivity {
             sl.setMargins(dp(6), dp(2), 0, 0);
             h.cover.addView(h.star, sl);
 
+            h.later = new TextView(card.getContext());
+            h.later.setText("DEPOIS");
+            h.later.setTextColor(Color.WHITE);
+            h.later.setTextSize(10);
+            h.later.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            h.later.setPadding(dp(6), dp(1), dp(6), dp(1));
+            GradientDrawable lbg = new GradientDrawable();
+            lbg.setCornerRadius(dp(8));
+            lbg.setColor(Color.parseColor("#7C4DFF"));
+            h.later.setBackground(lbg);
+            FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+            ll.setMargins(dp(6), 0, 0, dp(10));
+            h.cover.addView(h.later, ll);
+
             h.bar = new ProgressBar(card.getContext(), null, android.R.attr.progressBarStyleHorizontal);
             h.cover.addView(h.bar, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
 
@@ -479,6 +651,7 @@ public class MainActivity extends AppCompatActivity {
             h.placeholder.setText(c.title);
             h.badge.setVisibility(c.read ? View.VISIBLE : View.GONE);
             h.star.setVisibility(c.favorite ? View.VISIBLE : View.GONE);
+            h.later.setVisibility(c.readLater ? View.VISIBLE : View.GONE);
             boolean reading = c.status() == Comic.Status.READING;
             h.bar.setVisibility(reading ? View.VISIBLE : View.GONE);
             h.bar.setProgress(c.progressPercent());
@@ -496,29 +669,7 @@ public class MainActivity extends AppCompatActivity {
             lp.height = (int) (colWidth * 1.5f);
             h.cover.setLayoutParams(lp);
 
-            h.img.setImageBitmap(null);
-            h.img.setTag(c.id);
-            h.placeholder.setVisibility(View.VISIBLE);
-            Bitmap cached = thumbs.get(c.id);
-            if (cached != null) {
-                h.img.setImageBitmap(cached);
-                h.placeholder.setVisibility(View.GONE);
-            } else if (c.hasCover) {
-                final File cf = new File(HqApp.coversDir, c.id + ".jpg");
-                HqApp.IO.submit(() -> {
-                    BitmapFactory.Options o = new BitmapFactory.Options();
-                    o.inPreferredConfig = Bitmap.Config.RGB_565;
-                    Bitmap t = BitmapFactory.decodeFile(cf.getPath(), o);
-                    if (t == null) return;
-                    thumbs.put(c.id, t);
-                    runOnUiThread(() -> {
-                        if (c.id.equals(h.img.getTag())) {
-                            h.img.setImageBitmap(t);
-                            h.placeholder.setVisibility(View.GONE);
-                        }
-                    });
-                });
-            }
+            loadThumb(c, h.img, h.placeholder);
         }
 
         @Override public int getItemCount() { return shown.size(); }

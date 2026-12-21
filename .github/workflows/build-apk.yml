@@ -3,15 +3,15 @@ name: Build APK
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  workflow_dispatch:   # permite rodar na mão pela aba Actions
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -19,12 +19,15 @@ jobs:
       - name: Aceitar licencas do Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Gerar APK (debug)
+      - name: Testes do nucleo
         run: |
           chmod +x gradlew
-          ./gradlew :android:assembleDebug --no-daemon
+          ./gradlew :core:test --no-daemon
 
-      - uses: actions/upload-artifact@v4
+      - name: Gerar APK (debug)
+        run: ./gradlew :android:assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v6
         with:
           name: LeitorHQ-apk
           path: android/build/outputs/apk/debug/*.apk

@@ -196,11 +196,13 @@ final class ReaderView extends BorderPane {
 
         starBtn.setOnAction(e -> toggleBookmark());
         marks.setOnShowing(e -> rebuildMarks());
+        Button coverBtn = new Button("Usar como capa");
+        coverBtn.setOnAction(e -> useAsCover());
         Button full = new Button("Tela cheia");
         full.setOnAction(e -> toggleFullscreen());
 
         top.getItems().addAll(back, title, new Separator(), twoBtn, rtlBtn, new Label("Efeito:"), fxBox,
-                new Separator(), zOut, zoomLabel, zIn, fit, fitW, new Separator(), starBtn, marks, full);
+                new Separator(), zOut, zoomLabel, zIn, fit, fitW, new Separator(), starBtn, marks, coverBtn, full);
 
         for (Node n : top.getItems()) if (n instanceof Region) ((Region) n).setMinWidth(Region.USE_PREF_SIZE);
 
@@ -466,6 +468,27 @@ final class ReaderView extends BorderPane {
         }
         lib.save();
         updateUi(false);
+    }
+
+    /** A página que está na tela (a primeira, no modo duas páginas) vira a capa do quadrinho. */
+    private void useAsCover() {
+        if (cur < 0) return;
+        int page = spreads.get(cur)[0];
+        Alert a;
+        try {
+            byte[] data = java.nio.file.Files.readAllBytes(pages.get(page).toPath());
+            if (Covers.save(comic, data)) {
+                comic.hasCover = true;
+                lib.save();
+                a = new Alert(Alert.AlertType.INFORMATION, "A página " + (page + 1) + " agora é a capa deste quadrinho.");
+            } else {
+                a = new Alert(Alert.AlertType.ERROR, "Não consegui usar esta página como capa.");
+            }
+        } catch (IOException ex) {
+            a = new Alert(Alert.AlertType.ERROR, "Não consegui ler a página: " + ex.getMessage());
+        }
+        a.setHeaderText(null);
+        a.showAndWait();
     }
 
     private void rebuildMarks() {

@@ -5,13 +5,19 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.SparseIntArray;
 import android.view.GestureDetector;
+import android.view.HapticFeedbackConstants;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -74,6 +80,8 @@ public class ReaderActivity extends AppCompatActivity {
     private SeekBar seek;
     private Button starBtn, twoBtn, rtlBtn;
     private boolean uiVisible;
+    /** Rotação manual por página (só nesta leitura). */
+    private final SparseIntArray rot = new SparseIntArray();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable saver = () -> HqApp.IO.submit(() -> HqApp.library.save());
 
@@ -87,6 +95,12 @@ public class ReaderActivity extends AppCompatActivity {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
+        }
+        float br = cfg.brightness();
+        if (br >= 0f) {
+            WindowManager.LayoutParams lpb = getWindow().getAttributes();
+            lpb.screenBrightness = br;
+            getWindow().setAttributes(lpb);
         }
         switch (cfg.orientation()) {
             case 1: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT); break;
@@ -119,7 +133,7 @@ public class ReaderActivity extends AppCompatActivity {
 
     private void prepare() {
         try {
-            List<File> p = PageCache.prepare(comic.file(), comic.id, HqApp.pagesDir,
+            List<File> p = PageCache.prepare(comic.file(), comic.id, HqApp.pagesDir, cfg.cacheBytes(),
                     (d, t) -> runOnUiThread(() -> loadingText.setText("Descompactando " + d + " / " + t)));
             boolean[] w = new boolean[p.size()];
             for (int i = 0; i < w.length; i++) w[i] = Img.isWide(p.get(i));
@@ -246,12 +260,16 @@ public class ReaderActivity extends AppCompatActivity {
         Button fxBtn = smallButton("Efeito", v -> pickEffect());
         starBtn = smallButton("", v -> toggleBookmark());
         Button marksBtn = smallButton("Marcadores", v -> showBookmarks());
+        Button rotBtn = smallButton("Girar", v -> rotatePage());
+        Button coverBtn = smallButton("Capa", v -> useAsCover());
         Button cfgBtn = smallButton("Config.", v -> startActivity(new Intent(this, SettingsActivity.class)));
         row.addView(twoBtn);
         row.addView(rtlBtn);
         row.addView(fxBtn);
         row.addView(starBtn);
         row.addView(marksBtn);
+        row.addView(rotBtn);
+        row.addView(coverBtn);
         row.addView(cfgBtn);
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
@@ -308,7 +326,72 @@ public class ReaderActivity extends AppCompatActivity {
     /** +1 = próxima (ordem de leitura), -1 = anterior. */
     private void turn(int delta) {
         int t = pager.getCurrentItem() + delta;
-        if (t >= 0 && t < spreads.size()) pager.setCurrentItem(t, true);
+        if (t >= 0 && t < spreads.size()) {
+            if (cfg.haptic()) root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            pager.setCurrentItem(t, true);
+        }
+    }
+
+    /** Toque longo (parado) numa página, conforme as configurações. */
+    private void onLongPress() {
+        if (cfg.haptic()) root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (cfg.longPress() == 1) toggleBookmark();
+        else if (cfg.longPress() == 2) setUi(!uiVisible);
+    }
+
+    /** Gira a página atual em 90° (vale só nesta leitura). */
+    private void rotatePage() {
+        if (cur < 0 || cur >= spreads.size()) return;
+        int key = spreads.get(cur)[0];
+        rot.put(key, (rot.get(key) + 90) % 360);
+        adapter.notifyItemChanged(cur);
+    }
+
+    /** A página na tela (a primeira, no modo duas páginas) vira a capa do quadrinho. */
+    private void useAsCover() {
+        if (cur < 0 || cur >= spreads.size()) return;
+        final int page = spreads.get(cur)[0];
+        final File src = pages.get(page);
+        HqApp.IO.submit(() -> {
+            boolean ok = false;
+            try {
+                byte[] data = java.nio.file.Files.readAllBytes(src.toPath());
+                ok = Img.saveThumb(data, new File(HqApp.coversDir, comic.id + ".jpg"));
+            } catch (Throwable ignored) {}
+            if (ok) {
+                comic.hasCover = true;
+                HqApp.library.save();
+            }
+            final boolean done = ok;
+            runOnUiThread(() -> Toast.makeText(this,
+                    done ? "Página " + (page + 1) + " agora é a capa" : "Não consegui usar esta página como capa",
+                    Toast.LENGTH_SHORT).show());
+        });
+    }
+
+    /** Filtro de cor escolhido nas configurações (null = normal). */
+    private ColorFilter toneFilter() {
+        switch (cfg.tone()) {
+            case 1: // sépia
+                return new ColorMatrixColorFilter(new float[]{
+                        0.393f, 0.769f, 0.189f, 0, 0,
+                        0.349f, 0.686f, 0.168f, 0, 0,
+                        0.272f, 0.534f, 0.131f, 0, 0,
+                        0, 0, 0, 1, 0});
+            case 2: { // cinza
+                ColorMatrix cm = new ColorMatrix();
+                cm.setSaturation(0f);
+                return new ColorMatrixColorFilter(cm);
+            }
+            case 3: // luz amarelada: menos azul e um pouco menos de verde
+                return new ColorMatrixColorFilter(new float[]{
+                        1, 0, 0, 0, 0,
+                        0, 0.92f, 0, 0, 0,
+                        0, 0, 0.72f, 0, 0,
+                        0, 0, 0, 1, 0});
+            default:
+                return null;
+        }
     }
 
     /** Toque simples numa página: laterais viram a página, o meio abre/fecha o menu. */
@@ -452,12 +535,24 @@ public class ReaderActivity extends AppCompatActivity {
 
     // ----------------------------------------------------------------- adapter
 
-    private Bitmap render(int[] sp, boolean isRtl) {
-        if (sp.length == 1) return Img.decode(pages.get(sp[0]), cfg.maxSide());
-        List<File> fs = new ArrayList<>();
-        for (int p : sp) fs.add(pages.get(p));
-        if (isRtl) Collections.reverse(fs);
-        return Img.spread(fs, cfg.spreadHeight());
+    private Bitmap render(int[] sp, boolean isRtl, int rotation) {
+        Bitmap b;
+        if (sp.length == 1) {
+            b = Img.decode(pages.get(sp[0]), cfg.maxSide());
+        } else {
+            List<File> fs = new ArrayList<>();
+            for (int p : sp) fs.add(pages.get(p));
+            if (isRtl) Collections.reverse(fs);
+            b = Img.spread(fs, cfg.spreadHeight());
+        }
+        if (b != null && rotation != 0) {
+            Matrix m = new Matrix();
+            m.postRotate(rotation);
+            Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            if (r != b) b.recycle();
+            b = r;
+        }
+        return b;
     }
 
     /**
@@ -471,6 +566,8 @@ public class ReaderActivity extends AppCompatActivity {
         private long downTime;
         private boolean moved, multi, tracking;
         private Runnable pending;
+        private Runnable longRun;
+        private boolean longFired;
         private long lastTapTime;
 
         PageFrame(Context c) {
@@ -481,6 +578,8 @@ public class ReaderActivity extends AppCompatActivity {
             float max = cfg.maxZoom();
             photo.setScaleLevels(1f, Math.min(2.5f, max * 0.6f), max);
             photo.setAllowParentInterceptOnEdge(false);
+            ColorFilter tone = toneFilter();
+            if (tone != null) photo.setColorFilter(tone);
             if (!cfg.doubleTapZoom()) {
                 photo.setOnDoubleTapListener(new GestureDetector.SimpleOnGestureListener() {
                     @Override public boolean onDoubleTap(MotionEvent e) { return true; } // não dá zoom
@@ -499,18 +598,32 @@ public class ReaderActivity extends AppCompatActivity {
                     moved = false;
                     multi = false;
                     tracking = true;
+                    longFired = false;
+                    cancelLong();
+                    if (cfg.longPress() != 0) {
+                        longRun = () -> {
+                            if (tracking && !multi && !moved) { longFired = true; onLongPress(); }
+                        };
+                        postDelayed(longRun, ViewConfiguration.getLongPressTimeout());
+                    }
                     break;
                 case MotionEvent.ACTION_POINTER_DOWN:
                     multi = true; // pinça: nunca conta como toque
+                    cancelLong();
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (tracking && (Math.abs(e.getX() - downX) > slop || Math.abs(e.getY() - downY) > slop)) moved = true;
+                    if (tracking && (Math.abs(e.getX() - downX) > slop || Math.abs(e.getY() - downY) > slop)) {
+                        moved = true;
+                        cancelLong();
+                    }
                     break;
                 case MotionEvent.ACTION_CANCEL:
                     tracking = false;
+                    cancelLong();
                     break;
                 case MotionEvent.ACTION_UP:
-                    if (tracking && !multi && !moved
+                    cancelLong();
+                    if (tracking && !multi && !moved && !longFired
                             && e.getEventTime() - downTime < ViewConfiguration.getLongPressTimeout()) {
                         handleTap(e.getX());
                     }
@@ -520,6 +633,10 @@ public class ReaderActivity extends AppCompatActivity {
                     break;
             }
             return super.dispatchTouchEvent(e);
+        }
+
+        private void cancelLong() {
+            if (longRun != null) { removeCallbacks(longRun); longRun = null; }
         }
 
         private void handleTap(final float x) {
@@ -557,9 +674,10 @@ public class ReaderActivity extends AppCompatActivity {
             final int[] sp = spreads.get(position);
             h.token = sp;
             final boolean r = rtl;
+            final int rotation = rot.get(sp[0]);
             HqApp.IO.submit(() -> {
                 Bitmap bmp = null;
-                try { bmp = render(sp, r); } catch (Throwable ignored) {}
+                try { bmp = render(sp, r, rotation); } catch (Throwable ignored) {}
                 final Bitmap result = bmp;
                 runOnUiThread(() -> {
                     if (h.token == sp && !isDestroyed() && result != null) h.frame.photo.setImageBitmap(result);

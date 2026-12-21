@@ -11,4 +11,11 @@ dependencies {
     api 'com.google.code.gson:gson:2.10.1'
     // Lê .cbr (RAR4 e RAR5). Se essa versão não baixar, troque por 7.5.5 (mesma API, só RAR4).
     api 'com.github.junrar:junrar:8.1.2'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+}
+
+test {
+    useJUnitPlatform()
 }

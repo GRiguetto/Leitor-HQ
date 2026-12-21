@@ -53,6 +53,10 @@ public class SettingsActivity extends AppCompatActivity {
     private void build() {
         list.removeAllViews();
 
+        header("Biblioteca");
+        choice("Colunas na grade de capas", "cols", Settings.COLUMNS, 0,
+                "Automático ajusta pelo tamanho da tela. Menos colunas = capas maiores.");
+
         header("Virar páginas");
         toggle("Virar deslizando o dedo",
                 "Desligado: a página só vira com um toque na lateral. Ligado: também vira ao deslizar, mas o zoom pode virar página sem querer.",
@@ -66,6 +70,10 @@ public class SettingsActivity extends AppCompatActivity {
                 "tapZoomed", true);
         toggle("Botões de volume viram a página",
                 "Volume − avança, volume + volta.", "volume", true);
+        choice("Toque longo na página", "longpress", Settings.LONG_PRESS, 0,
+                "Segurar o dedo sem mover. Escolha uma ação ou deixe em Nada.");
+        toggle("Vibração leve ao virar", "Usa a vibração de toque do aparelho, se estiver ligada no sistema.",
+                "haptic", false);
 
         header("Zoom");
         toggle("Toque duplo dá zoom",
@@ -86,10 +94,15 @@ public class SettingsActivity extends AppCompatActivity {
         toggle("Esconder as barras do sistema ao ler",
                 "Tela cheia; as barras voltam quando você toca no meio.", "immersive", true);
         choice("Orientação", "orient", Settings.ORIENTATIONS, 0, null);
+        choice("Brilho no leitor", "bright", Settings.BRIGHTNESS, 0, "Vale só dentro do leitor.");
+        choice("Tom da página", "tone", Settings.TONES, 0,
+                "Sépia e luz amarelada cansam menos a vista à noite.");
 
         header("Memória e qualidade");
         choice("Qualidade das páginas", "quality", Settings.QUALITIES, 1,
                 "Se o app fechar sozinho em quadrinhos pesados, escolha Economia.");
+        choice("Tamanho máximo do cache de páginas", "cacheMb", Settings.CACHE_LIMITS, 2,
+                "Os quadrinhos lidos há mais tempo saem do cache primeiro.");
 
         header("Manutenção");
         cacheSub = action("Limpar o cache de páginas", cacheText(), this::clearCache);
@@ -178,17 +191,8 @@ public class SettingsActivity extends AppCompatActivity {
     // ------------------------------------------------------------- manutenção
 
     private String cacheText() {
-        long bytes = size(HqApp.pagesDir);
+        long bytes = PageCache.sizeOf(HqApp.pagesDir);
         return "Ocupando " + (bytes / (1024 * 1024)) + " MB. Liberar não apaga seus quadrinhos.";
-    }
-
-    private static long size(File f) {
-        if (f == null) return 0;
-        long total = 0;
-        File[] kids = f.listFiles();
-        if (kids == null) return f.length();
-        for (File k : kids) total += k.isDirectory() ? size(k) : k.length();
-        return total;
     }
 
     private void clearCache() {

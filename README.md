@@ -17,6 +17,10 @@ Ele varre o aparelho atrás dos seus quadrinhos, monta uma biblioteca com capas 
 | Salvar página (marcador) | tecla `B` + menu **Marcadores** | botão **Salvar página** + **Marcadores** |
 | Salvar quadrinhos | biblioteca salva + favoritos ★ | biblioteca salva + favoritos ★ |
 | Organizar | coleções, busca, filtros e ordenação | coleções, busca, filtros e ordenação |
+| Continuar lendo | faixa no topo da biblioteca | faixa no topo da biblioteca |
+| Ler depois | lista própria (filtro e selo) | lista própria (filtro e selo) |
+| Renomear / trocar a capa | menu do quadrinho + **Usar como capa** no leitor | menu do quadrinho + botão **Capa** no leitor |
+| Backup | exportar/importar + backup automático diário | exportar/importar + backup automático diário |
 | Configurações | atalhos fixos | tela de **Configurações** (zonas de toque, zoom, tela, memória) |
 | Lido / não lido | automático na última página, ou manual | automático na última página, ou manual |
 | Continuar de onde parou | sim | sim |
@@ -203,18 +207,29 @@ adb install -r android/build/outputs/apk/debug/android-debug.apk
 **Organização**
 
 - **Coleção:** vem do nome da pasta onde o quadrinho está. Você pode mudar quando quiser.
-- **Filtros:** Todos, Não lidos, Lendo, Lidos e Favoritos.
+- **Continuar lendo:** faixa no topo com os quadrinhos que você começou e não terminou, do mais recente para o mais antigo. Aparece só na visão geral (sem filtro, coleção ou busca).
+- **Filtros:** Todos, Não lidos, Lendo, Lidos, Favoritos e Ler depois.
 - **Busca:** por título ou nome da coleção.
 - **Ordenar por:** Título, Mais recentes ou Última leitura.
-- **Indicadores na capa:** ✓ verde = lido, ★ = favorito, barra no rodapé = progresso de quem está sendo lido.
+- **Tamanho das capas:** no notebook, caixa **Capas** (Pequenas, Médias, Grandes); no Android, **Configurações → Colunas na grade**.
+- **Indicadores na capa:** ✓ verde = lido, ★ = favorito, **DEPOIS** = está em “Ler depois”, barra no rodapé = progresso de quem está sendo lido.
 
 **Menu de cada quadrinho** (botão direito no notebook, toque longo no Android):
 
 - Marcar como lido / não lido
 - Adicionar / tirar dos favoritos
+- Adicionar / tirar de “Ler depois”
+- Renomear
 - Mudar coleção
 - Marcar a coleção inteira como lida (no notebook também como não lida)
 - Remover da biblioteca (**não apaga o arquivo**)
+
+**Backup da biblioteca**
+
+- **Notebook:** botão **Backup** na barra de cima → **Exportar biblioteca…** ou **Importar biblioteca…**.
+- **Android:** menu ⋮ → **Exportar biblioteca** (salva em `Download/LeitorHQ-backup.json`) e **Importar biblioteca** (lê o mesmo arquivo).
+- **Automático:** uma cópia por dia (as 7 mais recentes) na pasta `backups/` ao lado do `library.json`.
+- Ao importar, o app casa os quadrinhos pelo caminho do arquivo e, se não achar, por **título + número de páginas**. Fica com o progresso mais recente e junta marcadores e favoritos. Assim dá para levar o progresso de um aparelho para o outro (copie o arquivo de backup entre eles).
 
 **Lido, lendo, não lido:** o quadrinho vira **Lido** sozinho quando você chega na última página. Vira **Lendo**
 quando você passa da primeira. Dá para mudar na mão a qualquer momento. Ao reabrir um quadrinho lido, ele começa do início.
@@ -233,6 +248,7 @@ quando você passa da primeira. Dá para mudar na mão a qualquer momento. Ao re
 | Modo duas páginas | `D` ou botão **Duas páginas** |
 | Modo mangá | `M` ou botão **Mangá** |
 | Salvar / remover marcador | `B` ou botão **Salvar página** |
+| Usar a página atual como capa | botão **Usar como capa** |
 | Ir para um marcador | menu **Marcadores** |
 | Efeito ao virar | caixa **Efeito** na barra de cima |
 | Tela cheia | `F` ou `F11` |
@@ -253,8 +269,10 @@ mover a página com zoom sem querer passar para a próxima.
 | Virar com o volume | **volume −** = próxima, **volume +** = anterior |
 | Pular para uma página | arrastar a barra de baixo |
 | Duas páginas / Mangá / Efeito | botões na barra de baixo |
-| Salvar página | botão **Salvar página** |
+| Salvar página | botão **Salvar página** (ou toque longo, se configurado) |
 | Ir para um marcador | botão **Marcadores** |
+| Girar a página | botão **Girar** (90° a cada toque, só nesta leitura) |
+| Usar a página atual como capa | botão **Capa** |
 | Abrir as configurações | botão **Config.** na barra de baixo, ou menu ⋮ da biblioteca → **Configurações** |
 
 No modo mangá, os lados se invertem: a lateral direita volta e a esquerda avança.
@@ -265,11 +283,14 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
 
 | Seção | Opção | O que faz |
 |---|---|---|
+| Biblioteca | Colunas na grade de capas | Automático, 2, 3, 4 ou 5 colunas. |
 | Virar páginas | Virar deslizando o dedo | Desligado por padrão. Ligado, deslizar também vira a página (pode atrapalhar o zoom). |
 | | Largura das zonas de toque | Estreita 25%, Média 33% ou Larga 45% de cada lado. |
 | | Inverter os lados do toque | Direita volta, esquerda avança. |
 | | Virar com toque mesmo com zoom | Desligado: com zoom, as laterais não viram a página. |
 | | Botões de volume viram a página | Liga/desliga. |
+| | Toque longo na página | Nada, salvar a página ou abrir/fechar o menu. |
+| | Vibração leve ao virar | Usa a vibração de toque do aparelho. |
 | Zoom | Toque duplo dá zoom | Desligado por padrão, para o toque nas laterais responder na hora. |
 | | Zoom máximo | 3x, 4x, 6x ou 8x. |
 | Leitura | Efeito ao virar página | Deslizar, Desvanecer, Profundidade, Cubo 3D ou Nenhum. |
@@ -277,7 +298,10 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
 | Tela | Manter a tela ligada | Evita apagar enquanto lê. |
 | | Esconder as barras do sistema | Tela cheia ao ler. |
 | | Orientação | Automática, sempre em pé ou sempre deitado. |
+| | Brilho no leitor | Do sistema, ou 10%, 25%, 50%, 75%, 100% (vale só dentro do leitor). |
+| | Tom da página | Normal, sépia, cinza ou luz amarelada (menos azul). |
 | Memória e qualidade | Qualidade das páginas | Economia, Normal ou Alta. Se o app fechar sozinho em quadrinhos pesados, use Economia. |
+| | Tamanho máximo do cache | 256 MB, 512 MB, 1 GB (padrão), 2 GB ou sem limite. Os quadrinhos lidos há mais tempo saem primeiro. |
 | Manutenção | Limpar o cache de páginas | Libera espaço (não apaga os quadrinhos). |
 | | Restaurar configurações padrão | Volta tudo ao original (biblioteca e marcadores não mudam). |
 
@@ -295,8 +319,9 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
 | Notebook | pasta `~/.leitor-hq` (no Windows: `C:\Users\SEU_USUARIO\.leitor-hq`) |
 | Android | armazenamento interno do app |
 
-Dentro: `library.json` (biblioteca, progresso, marcadores, favoritos), `covers/` (capas) e `cache/` (páginas
-descompactadas dos últimos quadrinhos abertos, para reabrir na hora; o app mantém só os 3 mais recentes).
+Dentro: `library.json` (biblioteca, progresso, marcadores, favoritos), `covers/` (capas), `backups/` (cópias automáticas
+diárias) e `cache/` (páginas descompactadas dos quadrinhos abertos, para reabrir na hora; o limite é 1 GB e o
+Android permite mudar nas configurações).
 
 Para fazer backup da biblioteca no notebook, copie o `library.json`.
 
@@ -315,6 +340,16 @@ Para fazer backup da biblioteca no notebook, copie o `library.json`.
 | Uma página não abre no notebook | Formato raro de imagem (AVIF, JXL…). O app aceita JPG, PNG, GIF, BMP e WebP. |
 | A primeira abertura de um quadrinho demora | O app descompacta o quadrinho para o cache. As próximas aberturas são imediatas. |
 | O atalho do menu não abre | Rode o comando da linha `Exec=` direto no terminal para ver o erro. |
+
+## Testes
+
+O núcleo tem testes automatizados (JUnit 5). Para rodar:
+
+```bash
+./gradlew :core:test
+```
+
+O GitHub Actions roda os testes antes de gerar o APK: se algum falhar, o build para.
 
 ## Estrutura do projeto
 
@@ -353,7 +388,7 @@ Dificuldade: 🟢 fácil · 🟡 média · 🔴 trabalhosa.
 
 Maior ganho no dia a dia com menos esforço:
 
-- [ ] 🟢 **Seção "Continuar lendo"** no topo da biblioteca, com os últimos quadrinhos abertos
+- [x] 🟢 **Seção "Continuar lendo"** no topo da biblioteca, com os últimos quadrinhos abertos
 - [ ] 🟡 **Abrir a próxima edição** automaticamente ao terminar um quadrinho da mesma coleção
 - [ ] 🟡 **Seleção múltipla** na biblioteca (marcar vários como lidos, mudar a coleção de vários, remover vários)
 - [ ] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** (`Abrir com → Leitor HQ`), sem precisar escanear
@@ -365,22 +400,23 @@ Maior ganho no dia a dia com menos esforço:
 - [ ] 🟡 **Rolagem contínua** na vertical (para webtoons e quadrinhos longos)
 - [ ] 🟡 **Manter o zoom ao virar a página**, com opção nas configurações
 - [ ] 🟡 **Leitura guiada por quadros** (a tela passa de requadro em requadro)
-- [ ] 🟢 **Girar a página** manualmente (para páginas escaneadas de lado)
+- [x] 🟢 **Girar a página** manualmente (Android)
 - [ ] 🟡 **Cortar margens** automaticamente para a página ocupar mais a tela
-- [ ] 🟢 **Brilho, filtro de luz azul e fundo sépia ou cinza** dentro do leitor
+- [x] 🟢 **Brilho, filtro de luz azul e tom sépia ou cinza** dentro do leitor (Android)
 - [ ] 🟡 **Modo duas páginas automático** quando o celular está deitado
-- [ ] 🟢 **Ajustar a velocidade do efeito** de virar página e vibração leve ao virar
+- [ ] 🟡 **Ajustar a velocidade do efeito** de virar página
+- [x] 🟢 **Vibração leve ao virar** (Android)
 - [ ] 🔴 **Efeito de folha realmente virando** (page curl)
-- [ ] 🟢 **Gestos configuráveis** (por exemplo, toque longo para salvar página)
+- [x] 🟢 **Gestos configuráveis**: toque longo para salvar a página ou abrir o menu (Android)
 - [ ] 🟡 **Miniaturas de todas as páginas** numa grade, para pular para uma página vendo a imagem
 
 ### Biblioteca e organização
 
 - [ ] 🟡 **Ler o `ComicInfo.xml`** dos arquivos (série, número, ano, autor, sinopse) e usar para organizar
 - [ ] 🟡 **Agrupar por série** e ordenar por número da edição
-- [ ] 🟢 **Renomear o título** e **trocar a capa** de um quadrinho
+- [x] 🟢 **Renomear o título** e **trocar a capa** (usando a página que está na tela como capa)
 - [ ] 🟡 **Tags** personalizadas e **nota por estrelas**
-- [ ] 🟢 **Lista "Ler depois"**
+- [x] 🟢 **Lista "Ler depois"**
 - [ ] 🟡 **Notas nos marcadores** (dar nome ou escrever um comentário numa página salva)
 - [ ] 🟡 **Detectar quadrinhos duplicados**
 - [ ] 🟡 **Reconhecer arquivos movidos ou renomeados** sem perder o progresso (hoje o progresso depende do caminho do arquivo)
@@ -399,20 +435,20 @@ Maior ganho no dia a dia com menos esforço:
 
 ### Sincronização e backup
 
-- [ ] 🟢 **Exportar e importar a biblioteca** (progresso, marcadores, favoritos) em um arquivo
+- [x] 🟢 **Exportar e importar a biblioteca** (progresso, marcadores, favoritos) em um arquivo
 - [ ] 🟡 **Sincronizar o progresso entre notebook e celular** por pasta compartilhada (Syncthing, Drive, Nextcloud)
-- [ ] 🟢 **Backup automático** do `library.json`
+- [x] 🟢 **Backup automático** do `library.json`
 
 ### Aparência
 
 - [ ] 🟡 **Tema claro e tema escuro** com cor de destaque à escolha
 - [ ] 🟡 **Visual novo no Android** com Material 3 e ícone adaptativo
 - [ ] 🟡 **Traduções** (inglês, espanhol) com os textos separados do código
-- [ ] 🟢 **Tamanho das capas** ajustável na biblioteca (grade menor ou maior)
+- [x] 🟢 **Tamanho das capas** ajustável na biblioteca (grade menor ou maior)
 
 ### Notebook
 
-- [ ] 🟢 **Lembrar o tamanho e a posição da janela**
+- [x] 🟢 **Lembrar o tamanho e a posição da janela**
 - [ ] 🟡 **Arrastar e soltar** arquivos ou pastas na janela para adicionar
 - [ ] 🟡 **Associar `.cbz` e `.cbr`** ao app (abrir com dois cliques)
 - [ ] 🟡 **Atalhos de teclado configuráveis**
@@ -423,15 +459,15 @@ Maior ganho no dia a dia com menos esforço:
 - [ ] 🟡 **Widget "Continuar lendo"** na tela inicial
 - [ ] 🟡 **Layout próprio para tablets** e telas dobráveis
 - [ ] 🟡 **Compatibilidade com TalkBack** e outros recursos de acessibilidade
-- [ ] 🟢 **Limite de tamanho do cache** configurável (em MB)
+- [x] 🟢 **Limite de tamanho do cache** configurável (Android; no notebook o limite fixo é 1 GB)
 - [ ] 🟡 **Pré-carregar mais páginas** com economia de memória
 
 ### Qualidade e projeto
 
-- [ ] 🟢 **Testes automatizados** do núcleo (`NaturalOrder`, `Spreads`, `Library`, leitura de CBZ/CBR)
+- [x] 🟢 **Testes automatizados** do núcleo (`NaturalOrder`, `Spreads`, `Library`, leitura de CBZ, cache)
 - [ ] 🟡 **Publicar o APK em Releases** automaticamente ao criar uma tag de versão
 - [ ] 🟡 **Gerar o `.jar` do notebook** para Linux, Windows e macOS pelo GitHub Actions
-- [ ] 🟢 **Atualizar as versões das ações** do workflow (os avisos amarelos de Node.js 20 e `setup-java`)
+- [x] 🟢 **Atualizar as versões das ações** do workflow (checkout, setup-java e upload-artifact na v6)
 - [ ] 🟡 **Migrar a biblioteca para SQLite** se ela passar de alguns milhares de quadrinhos
 - [ ] 🟡 **Tela de relatório de erros**, para copiar a mensagem quando um quadrinho não abrir
 - [ ] 🟢 **Escolher uma licença** e adicionar o arquivo `LICENSE`

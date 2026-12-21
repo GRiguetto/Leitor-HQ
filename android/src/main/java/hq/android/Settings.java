@@ -17,6 +17,15 @@ final class Settings {
     static final int[] QUALITY_SIDE = {2000, 3000, 4096};
     static final int[] QUALITY_SPREAD_H = {1600, 2200, 3000};
 
+    static final String[] COLUMNS = {"Automático", "2", "3", "4", "5"};
+    static final int[] COLUMN_VALUE = {0, 2, 3, 4, 5};
+    static final String[] CACHE_LIMITS = {"256 MB", "512 MB", "1 GB", "2 GB", "Sem limite"};
+    static final long[] CACHE_BYTES = {256L << 20, 512L << 20, 1L << 30, 2L << 30, 0L};
+    static final String[] BRIGHTNESS = {"Do sistema", "10%", "25%", "50%", "75%", "100%"};
+    static final float[] BRIGHTNESS_VALUE = {-1f, 0.1f, 0.25f, 0.5f, 0.75f, 1f};
+    static final String[] TONES = {"Normal", "Sépia", "Cinza", "Luz amarelada (menos azul)"};
+    static final String[] LONG_PRESS = {"Nada", "Salvar a página", "Abrir/fechar o menu"};
+
     final SharedPreferences p;
 
     Settings(Context c) {
@@ -42,6 +51,10 @@ final class Settings {
     boolean tapWhenZoomed() { return p.getBoolean("tapZoomed", true); }
     boolean volumeKeys() { return p.getBoolean("volume", true); }
 
+    /** 0 = nada, 1 = salvar página, 2 = abrir/fechar o menu. */
+    int longPress() { return idx("longpress", 0, LONG_PRESS.length); }
+    boolean haptic() { return p.getBoolean("haptic", false); }
+
     // --- zoom
     boolean doubleTapZoom() { return p.getBoolean("dbltap", false); }
     int maxZoomIndex() { return idx("maxzoom", 2, MAX_ZOOMS.length); }
@@ -55,7 +68,15 @@ final class Settings {
     boolean immersive() { return p.getBoolean("immersive", true); }
     int orientation() { return idx("orient", 0, ORIENTATIONS.length); }
 
+    float brightness() { return BRIGHTNESS_VALUE[idx("bright", 0, BRIGHTNESS.length)]; }
+    int tone() { return idx("tone", 0, TONES.length); }
+
+    // --- biblioteca
+    /** 0 = automático (pela largura da tela). */
+    int columns() { return COLUMN_VALUE[idx("cols", 0, COLUMNS.length)]; }
+
     // --- memória
+    long cacheBytes() { return CACHE_BYTES[idx("cacheMb", 2, CACHE_LIMITS.length)]; }
     int quality() { return idx("quality", 1, QUALITIES.length); }
     int maxSide() { return QUALITY_SIDE[quality()]; }
     int spreadHeight() { return QUALITY_SPREAD_H[quality()]; }
@@ -64,7 +85,8 @@ final class Settings {
     String signature() {
         return swipe() + "|" + invertTap() + "|" + zone() + "|" + tapWhenZoomed() + "|" + volumeKeys()
                 + "|" + doubleTapZoom() + "|" + maxZoomIndex() + "|" + coverAlone() + "|" + keepOn()
-                + "|" + immersive() + "|" + orientation() + "|" + quality();
+                + "|" + immersive() + "|" + orientation() + "|" + quality()
+                + "|" + longPress() + "|" + haptic() + "|" + tone() + "|" + brightness();
     }
 
     void resetAll() { p.edit().clear().apply(); }

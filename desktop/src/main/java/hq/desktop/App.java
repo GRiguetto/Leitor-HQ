@@ -14,13 +14,17 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.io.File;
 import java.util.List;
+import java.util.prefs.Preferences;
 
 public final class App extends Application {
     private record Opened(List<File> pages, boolean[] wide) {}
+
+    private static final Preferences PREFS = Preferences.userNodeForPackage(App.class);
 
     private Stage stage;
     private Scene scene;
@@ -34,13 +38,23 @@ public final class App extends Application {
         lib = Library.load(Dirs.LIBRARY);
         stage = primary;
         libraryView = new LibraryView(this, lib);
-        scene = new Scene(libraryView, 1150, 780);
+        double w = Math.max(720, PREFS.getDouble("win.w", 1150));
+        double h = Math.max(520, PREFS.getDouble("win.h", 780));
+        scene = new Scene(libraryView, w, h);
         scene.getStylesheets().add(getClass().getResource("/style.css").toExternalForm());
         stage.setScene(scene);
         stage.setTitle("Leitor HQ");
         stage.setMinWidth(720);
         stage.setMinHeight(520);
+        double x = PREFS.getDouble("win.x", Double.NaN);
+        double y = PREFS.getDouble("win.y", Double.NaN);
+        if (!Double.isNaN(x) && !Double.isNaN(y) && !Screen.getScreensForRectangle(x, y, w, h).isEmpty()) {
+            stage.setX(x);
+            stage.setY(y);
+        }
+        stage.setMaximized(PREFS.getBoolean("win.max", false));
         stage.setOnCloseRequest(e -> {
+            saveWindow();
             if (reader != null) reader.dispose();
             lib.save();
             Platform.exit();
@@ -51,6 +65,16 @@ public final class App extends Application {
     }
 
     Stage stage() { return stage; }
+
+    /** Guarda tamanho e posição da janela para abrir do mesmo jeito da próxima vez. */
+    private void saveWindow() {
+        PREFS.putBoolean("win.max", stage.isMaximized());
+        if (stage.isMaximized() || stage.isFullScreen() || stage.isIconified()) return;
+        PREFS.putDouble("win.x", stage.getX());
+        PREFS.putDouble("win.y", stage.getY());
+        PREFS.putDouble("win.w", scene.getWidth());
+        PREFS.putDouble("win.h", scene.getHeight());
+    }
 
     void showLibrary() {
         if (reader != null) { reader.dispose(); reader = null; }
