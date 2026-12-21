@@ -173,6 +173,8 @@ public class MainActivity extends AppCompatActivity {
         scan.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         MenuItem order = menu.add(0, 3, 2, "Ordenar por…");
         order.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        MenuItem cfg = menu.add(0, 4, 3, "Configurações");
+        cfg.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         return true;
     }
 
@@ -181,6 +183,7 @@ public class MainActivity extends AppCompatActivity {
         switch (item.getItemId()) {
             case 2: startScan(); return true;
             case 3: pickSort(); return true;
+            case 4: startActivity(new Intent(this, SettingsActivity.class)); return true;
             default: return super.onOptionsItemSelected(item);
         }
     }

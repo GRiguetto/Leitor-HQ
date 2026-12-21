@@ -13,10 +13,11 @@ Ele varre o aparelho atrás dos seus quadrinhos, monta uma biblioteca com capas 
 | Contagem de páginas | `12 / 40` + barra para pular | `12 / 40` + barra para pular |
 | Modo duas páginas | tecla `D` ou botão | botão **Duas págs** |
 | Efeito ao virar a página | Deslizar, Desvanecer, Virar página, Nenhum | Deslizar, Desvanecer, Profundidade, Cubo 3D, Nenhum |
-| Zoom | de 100% a 500% | pinça e toque duplo (até 6x) |
+| Zoom | de 100% a 500% | pinça (afastar os dedos aproxima, juntar afasta), até 3x–8x configurável |
 | Salvar página (marcador) | tecla `B` + menu **Marcadores** | botão **Salvar página** + **Marcadores** |
 | Salvar quadrinhos | biblioteca salva + favoritos ★ | biblioteca salva + favoritos ★ |
 | Organizar | coleções, busca, filtros e ordenação | coleções, busca, filtros e ordenação |
+| Configurações | atalhos fixos | tela de **Configurações** (zonas de toque, zoom, tela, memória) |
 | Lido / não lido | automático na última página, ou manual | automático na última página, ou manual |
 | Continuar de onde parou | sim | sim |
 | Modo mangá (direita → esquerda) | tecla `M` | botão **Mangá** |
@@ -239,16 +240,46 @@ quando você passa da primeira. Dá para mudar na mão a qualquer momento. Ao re
 
 ### Lendo no Android
 
+A página vira **só com um toque** nas laterais da tela. Deslizar o dedo não vira a página, assim dá para
+mover a página com zoom sem querer passar para a próxima.
+
 | Ação | Como |
 |---|---|
-| Próxima / anterior | tocar na lateral direita / esquerda, ou deslizar o dedo |
-| Abrir o menu (barras de cima e de baixo) | tocar no centro da tela |
-| Virar com o volume | tecla **volume −** = próxima, **volume +** = anterior |
-| Zoom | pinça ou toque duplo |
+| Próxima página | tocar **uma vez** na lateral **direita** |
+| Página anterior | tocar **uma vez** na lateral **esquerda** |
+| Abrir/fechar o menu (barras de cima e de baixo) | tocar no **centro** da tela |
+| Zoom | **pinça**: afastar os dedos aproxima, juntar os dedos afasta |
+| Mover a página com zoom | arrastar com um dedo |
+| Virar com o volume | **volume −** = próxima, **volume +** = anterior |
 | Pular para uma página | arrastar a barra de baixo |
 | Duas páginas / Mangá / Efeito | botões na barra de baixo |
 | Salvar página | botão **Salvar página** |
 | Ir para um marcador | botão **Marcadores** |
+| Abrir as configurações | botão **Config.** na barra de baixo, ou menu ⋮ da biblioteca → **Configurações** |
+
+No modo mangá, os lados se invertem: a lateral direita volta e a esquerda avança.
+
+### Configurações (Android)
+
+Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações**, ou o botão **Config.** dentro do leitor.
+
+| Seção | Opção | O que faz |
+|---|---|---|
+| Virar páginas | Virar deslizando o dedo | Desligado por padrão. Ligado, deslizar também vira a página (pode atrapalhar o zoom). |
+| | Largura das zonas de toque | Estreita 25%, Média 33% ou Larga 45% de cada lado. |
+| | Inverter os lados do toque | Direita volta, esquerda avança. |
+| | Virar com toque mesmo com zoom | Desligado: com zoom, as laterais não viram a página. |
+| | Botões de volume viram a página | Liga/desliga. |
+| Zoom | Toque duplo dá zoom | Desligado por padrão, para o toque nas laterais responder na hora. |
+| | Zoom máximo | 3x, 4x, 6x ou 8x. |
+| Leitura | Efeito ao virar página | Deslizar, Desvanecer, Profundidade, Cubo 3D ou Nenhum. |
+| | Duas páginas / Capa sozinha / Modo mangá | Valores iniciais da leitura. |
+| Tela | Manter a tela ligada | Evita apagar enquanto lê. |
+| | Esconder as barras do sistema | Tela cheia ao ler. |
+| | Orientação | Automática, sempre em pé ou sempre deitado. |
+| Memória e qualidade | Qualidade das páginas | Economia, Normal ou Alta. Se o app fechar sozinho em quadrinhos pesados, use Economia. |
+| Manutenção | Limpar o cache de páginas | Libera espaço (não apaga os quadrinhos). |
+| | Restaurar configurações padrão | Volta tudo ao original (biblioteca e marcadores não mudam). |
 
 ### Detalhes dos modos
 

@@ -1,6 +1,8 @@
 package hq.android;
 
-import android.content.SharedPreferences;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -8,9 +10,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -42,11 +48,15 @@ import hq.core.Comic;
 import hq.core.PageCache;
 import hq.core.Spreads;
 
-/** Leitor: ViewPager2 (virar página) + PhotoView (zoom), modo duas páginas, mangá, marcadores. */
+/**
+ * Leitor. A página só vira com TOQUE nas laterais (o deslizar fica livre para mover o zoom).
+ * ViewPager2 faz o efeito de virar, PhotoView faz o zoom por pinça.
+ */
 public class ReaderActivity extends AppCompatActivity {
     static final String EXTRA_ID = "id";
-    private static final String[] EFFECTS = {"Deslizar", "Desvanecer", "Profundidade", "Cubo 3D", "Nenhum"};
 
+    private Settings cfg;
+    private String sigAtStart;
     private Comic comic;
     private List<File> pages;
     private boolean[] wide;
@@ -54,7 +64,6 @@ public class ReaderActivity extends AppCompatActivity {
     private int cur = 0;
     private boolean twoPage, rtl;
     private int effect;
-    private SharedPreferences prefs;
 
     private FrameLayout root;
     private TextView loadingText;
@@ -71,18 +80,24 @@ public class ReaderActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        cfg = new Settings(this);
+        sigAtStart = cfg.signature();
+        if (cfg.keepOn()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
+        switch (cfg.orientation()) {
+            case 1: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT); break;
+            case 2: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); break;
+            default: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
         comic = HqApp.library.get(getIntent().getStringExtra(EXTRA_ID));
         if (comic == null) { finish(); return; }
-        prefs = getSharedPreferences("reader", MODE_PRIVATE);
-        twoPage = prefs.getBoolean("two", false);
-        rtl = prefs.getBoolean("rtl", false);
-        effect = Math.min(prefs.getInt("fx", 0), EFFECTS.length - 1);
+        twoPage = cfg.twoPage();
+        rtl = cfg.rtl();
+        effect = cfg.effect();
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -127,6 +142,8 @@ public class ReaderActivity extends AppCompatActivity {
 
         pager = new ViewPager2(this);
         pager.setOffscreenPageLimit(1);
+        // Deslizar fica DESLIGADO: assim a pinça e o arrastar do zoom nunca são roubados pelo ViewPager2.
+        pager.setUserInputEnabled(cfg.swipe());
         adapter = new SpreadAdapter();
         pager.setAdapter(adapter);
         root.addView(pager, new FrameLayout.LayoutParams(-1, -1));
@@ -140,6 +157,23 @@ public class ReaderActivity extends AppCompatActivity {
         rebuildSpreads(start);
         setUi(false);
         Toast.makeText(this, "Toque no centro para abrir o menu", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (cfg == null || comic == null) return;
+        // Voltou da tela de configurações: aplica o que mudou.
+        if (!cfg.signature().equals(sigAtStart)) { recreate(); return; }
+        if (pager == null) return;
+        boolean changed = twoPage != cfg.twoPage() || rtl != cfg.rtl();
+        twoPage = cfg.twoPage();
+        rtl = cfg.rtl();
+        effect = cfg.effect();
+        refreshLabels();
+        applyDirection();
+        applyTransformer();
+        if (changed) rebuildSpreads(currentPage());
     }
 
     // ------------------------------------------------------------------ barras
@@ -195,16 +229,30 @@ public class ReaderActivity extends AppCompatActivity {
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        twoBtn = smallButton("", v -> { twoPage = !twoPage; prefs.edit().putBoolean("two", twoPage).apply(); refreshLabels(); rebuildSpreads(currentPage()); });
-        rtlBtn = smallButton("", v -> { rtl = !rtl; prefs.edit().putBoolean("rtl", rtl).apply(); applyDirection(); applyTransformer(); refreshLabels(); rebuildSpreads(currentPage()); });
+        twoBtn = smallButton("", v -> {
+            twoPage = !twoPage;
+            cfg.p.edit().putBoolean("two", twoPage).apply();
+            refreshLabels();
+            rebuildSpreads(currentPage());
+        });
+        rtlBtn = smallButton("", v -> {
+            rtl = !rtl;
+            cfg.p.edit().putBoolean("rtl", rtl).apply();
+            applyDirection();
+            applyTransformer();
+            refreshLabels();
+            rebuildSpreads(currentPage());
+        });
         Button fxBtn = smallButton("Efeito", v -> pickEffect());
         starBtn = smallButton("", v -> toggleBookmark());
         Button marksBtn = smallButton("Marcadores", v -> showBookmarks());
+        Button cfgBtn = smallButton("Config.", v -> startActivity(new Intent(this, SettingsActivity.class)));
         row.addView(twoBtn);
         row.addView(rtlBtn);
         row.addView(fxBtn);
         row.addView(starBtn);
         row.addView(marksBtn);
+        row.addView(cfgBtn);
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
         hsv.addView(row);
@@ -214,6 +262,7 @@ public class ReaderActivity extends AppCompatActivity {
     }
 
     private void refreshLabels() {
+        if (twoBtn == null) return;
         twoBtn.setText(twoPage ? "Duas págs ✓" : "Duas págs");
         rtlBtn.setText(rtl ? "Mangá ✓" : "Mangá");
     }
@@ -223,7 +272,7 @@ public class ReaderActivity extends AppCompatActivity {
         topBar.setVisibility(show ? View.VISIBLE : View.GONE);
         bottomBar.setVisibility(show ? View.VISIBLE : View.GONE);
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (show) {
+        if (show || !cfg.immersive()) {
             c.show(WindowInsetsCompat.Type.systemBars());
         } else {
             c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
@@ -240,7 +289,7 @@ public class ReaderActivity extends AppCompatActivity {
     }
 
     private void rebuildSpreads(int page) {
-        spreads = Spreads.build(pages.size(), wide, twoPage, true);
+        spreads = Spreads.build(pages.size(), wide, twoPage, cfg.coverAlone());
         adapter.notifyDataSetChanged();
         int idx = Spreads.indexOfPage(spreads, page);
         pager.setCurrentItem(idx, false);
@@ -262,11 +311,19 @@ public class ReaderActivity extends AppCompatActivity {
         if (t >= 0 && t < spreads.size()) pager.setCurrentItem(t, true);
     }
 
-    private void onTap(float x, int width) {
-        float f = width <= 0 ? 0.5f : x / width;
-        if (f < 0.3f) turn(rtl ? 1 : -1);
-        else if (f > 0.7f) turn(rtl ? -1 : 1);
-        else setUi(!uiVisible);
+    /** Toque simples numa página: laterais viram a página, o meio abre/fecha o menu. */
+    private void onTap(PageFrame f, float x) {
+        int w = f.getWidth();
+        if (w <= 0) return;
+        float frac = x / w;
+        float zone = cfg.zoneFraction();
+        boolean left = frac < zone;
+        boolean right = frac > 1f - zone;
+        if (!left && !right) { setUi(!uiVisible); return; }
+        if (!cfg.tapWhenZoomed() && f.photo.getScale() > f.photo.getMinimumScale() + 0.02f) return;
+        boolean rightIsNext = !rtl;
+        if (cfg.invertTap()) rightIsNext = !rightIsNext;
+        turn(right == rightIsNext ? 1 : -1);
     }
 
     private void onSpreadSelected(int pos) {
@@ -324,9 +381,9 @@ public class ReaderActivity extends AppCompatActivity {
     private void pickEffect() {
         new AlertDialog.Builder(this)
                 .setTitle("Efeito ao virar página")
-                .setSingleChoiceItems(EFFECTS, effect, (d, which) -> {
+                .setSingleChoiceItems(Settings.EFFECTS, effect, (d, which) -> {
                     effect = which;
-                    prefs.edit().putInt("fx", which).apply();
+                    cfg.p.edit().putInt("fx", which).apply();
                     applyTransformer();
                     d.dismiss();
                 })
@@ -396,33 +453,107 @@ public class ReaderActivity extends AppCompatActivity {
     // ----------------------------------------------------------------- adapter
 
     private Bitmap render(int[] sp, boolean isRtl) {
-        if (sp.length == 1) return Img.decode(pages.get(sp[0]), 3000);
+        if (sp.length == 1) return Img.decode(pages.get(sp[0]), cfg.maxSide());
         List<File> fs = new ArrayList<>();
         for (int p : sp) fs.add(pages.get(p));
         if (isRtl) Collections.reverse(fs);
-        return Img.spread(fs, 2200);
+        return Img.spread(fs, cfg.spreadHeight());
+    }
+
+    /**
+     * Página com zoom (PhotoView) + detector de toque próprio.
+     * O toque é reconhecido na hora (sem esperar o "toque duplo"), a não ser que o toque duplo esteja ligado.
+     */
+    private final class PageFrame extends FrameLayout {
+        final PhotoView photo;
+        private final int slop;
+        private float downX, downY;
+        private long downTime;
+        private boolean moved, multi, tracking;
+        private Runnable pending;
+        private long lastTapTime;
+
+        PageFrame(Context c) {
+            super(c);
+            slop = ViewConfiguration.get(c).getScaledTouchSlop() * 2; // tolerante a dedo tremendo
+            photo = new PhotoView(c);
+            photo.setBackgroundColor(Color.BLACK);
+            float max = cfg.maxZoom();
+            photo.setScaleLevels(1f, Math.min(2.5f, max * 0.6f), max);
+            photo.setAllowParentInterceptOnEdge(false);
+            if (!cfg.doubleTapZoom()) {
+                photo.setOnDoubleTapListener(new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(MotionEvent e) { return true; } // não dá zoom
+                });
+            }
+            addView(photo, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getX();
+                    downY = e.getY();
+                    downTime = e.getEventTime();
+                    moved = false;
+                    multi = false;
+                    tracking = true;
+                    break;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    multi = true; // pinça: nunca conta como toque
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (tracking && (Math.abs(e.getX() - downX) > slop || Math.abs(e.getY() - downY) > slop)) moved = true;
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    tracking = false;
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (tracking && !multi && !moved
+                            && e.getEventTime() - downTime < ViewConfiguration.getLongPressTimeout()) {
+                        handleTap(e.getX());
+                    }
+                    tracking = false;
+                    break;
+                default:
+                    break;
+            }
+            return super.dispatchTouchEvent(e);
+        }
+
+        private void handleTap(final float x) {
+            if (!cfg.doubleTapZoom()) { onTap(this, x); return; }
+            long now = SystemClock.uptimeMillis();
+            int window = ViewConfiguration.getDoubleTapTimeout();
+            if (pending != null && now - lastTapTime <= window) { // segundo toque: o PhotoView dá o zoom
+                removeCallbacks(pending);
+                pending = null;
+                return;
+            }
+            lastTapTime = now;
+            pending = () -> { pending = null; onTap(PageFrame.this, x); };
+            postDelayed(pending, window);
+        }
     }
 
     private static final class VH extends RecyclerView.ViewHolder {
-        final PhotoView pv;
+        final PageFrame frame;
         int[] token;
-        VH(PhotoView pv) { super(pv); this.pv = pv; }
+        VH(PageFrame f) { super(f); this.frame = f; }
     }
 
     private final class SpreadAdapter extends RecyclerView.Adapter<VH> {
         @NonNull @Override
         public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            PhotoView pv = new PhotoView(parent.getContext());
-            pv.setLayoutParams(new ViewGroup.LayoutParams(-1, -1));
-            pv.setBackgroundColor(Color.BLACK);
-            pv.setMaximumScale(6f);
-            pv.setOnViewTapListener((v, x, y) -> onTap(x, v.getWidth()));
-            return new VH(pv);
+            PageFrame f = new PageFrame(parent.getContext());
+            f.setLayoutParams(new ViewGroup.LayoutParams(-1, -1));
+            return new VH(f);
         }
 
         @Override
         public void onBindViewHolder(@NonNull VH h, int position) {
-            h.pv.setImageDrawable(null);
+            h.frame.photo.setImageDrawable(null);
             final int[] sp = spreads.get(position);
             h.token = sp;
             final boolean r = rtl;
@@ -431,9 +562,7 @@ public class ReaderActivity extends AppCompatActivity {
                 try { bmp = render(sp, r); } catch (Throwable ignored) {}
                 final Bitmap result = bmp;
                 runOnUiThread(() -> {
-                    if (h.token == sp && !isDestroyed()) {
-                        if (result != null) h.pv.setImageBitmap(result);
-                    }
+                    if (h.token == sp && !isDestroyed() && result != null) h.frame.photo.setImageBitmap(result);
                 });
             });
         }
@@ -443,9 +572,13 @@ public class ReaderActivity extends AppCompatActivity {
 
     // ------------------------------------------------------- teclas de volume
 
+    private boolean isVolumeKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP;
+    }
+
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (pager != null && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
+        if (pager != null && cfg.volumeKeys() && isVolumeKey(keyCode)) {
             turn(keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1);
             return true;
         }
@@ -454,7 +587,7 @@ public class ReaderActivity extends AppCompatActivity {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (pager != null && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) return true;
+        if (pager != null && cfg.volumeKeys() && isVolumeKey(keyCode)) return true;
         return super.onKeyUp(keyCode, event);
     }
 
