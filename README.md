@@ -340,6 +340,103 @@ O `core` concentra toda a lógica, e as duas telas só a chamam. Assim, notebook
 - RAR protegido por senha ou em vários volumes não abre.
 - Não há sincronização de progresso entre notebook e celular (cada um tem a sua biblioteca).
 - No Android o app usa acesso a todos os arquivos, por isso não é indicado para a Play Store.
+- A tela de configurações existe só no Android; no notebook os atalhos são fixos.
+
+Veja a lista de melhorias previstas em [Melhorias planejadas](#melhorias-planejadas).
+
+## Melhorias planejadas
+
+Lista de ideias para as próximas versões. Marque com `[x]` quando uma for concluída.
+Dificuldade: 🟢 fácil · 🟡 média · 🔴 trabalhosa.
+
+### Primeiras da fila
+
+Maior ganho no dia a dia com menos esforço:
+
+- [ ] 🟢 **Seção "Continuar lendo"** no topo da biblioteca, com os últimos quadrinhos abertos
+- [ ] 🟡 **Abrir a próxima edição** automaticamente ao terminar um quadrinho da mesma coleção
+- [ ] 🟡 **Seleção múltipla** na biblioteca (marcar vários como lidos, mudar a coleção de vários, remover vários)
+- [ ] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** (`Abrir com → Leitor HQ`), sem precisar escanear
+- [ ] 🟡 **Escolher pastas específicas no Android**, em vez de acesso a todos os arquivos
+- [ ] 🟡 **Tela de configurações no notebook**, com as mesmas opções do Android
+
+### Leitura
+
+- [ ] 🟡 **Rolagem contínua** na vertical (para webtoons e quadrinhos longos)
+- [ ] 🟡 **Manter o zoom ao virar a página**, com opção nas configurações
+- [ ] 🟡 **Leitura guiada por quadros** (a tela passa de requadro em requadro)
+- [ ] 🟢 **Girar a página** manualmente (para páginas escaneadas de lado)
+- [ ] 🟡 **Cortar margens** automaticamente para a página ocupar mais a tela
+- [ ] 🟢 **Brilho, filtro de luz azul e fundo sépia ou cinza** dentro do leitor
+- [ ] 🟡 **Modo duas páginas automático** quando o celular está deitado
+- [ ] 🟢 **Ajustar a velocidade do efeito** de virar página e vibração leve ao virar
+- [ ] 🔴 **Efeito de folha realmente virando** (page curl)
+- [ ] 🟢 **Gestos configuráveis** (por exemplo, toque longo para salvar página)
+- [ ] 🟡 **Miniaturas de todas as páginas** numa grade, para pular para uma página vendo a imagem
+
+### Biblioteca e organização
+
+- [ ] 🟡 **Ler o `ComicInfo.xml`** dos arquivos (série, número, ano, autor, sinopse) e usar para organizar
+- [ ] 🟡 **Agrupar por série** e ordenar por número da edição
+- [ ] 🟢 **Renomear o título** e **trocar a capa** de um quadrinho
+- [ ] 🟡 **Tags** personalizadas e **nota por estrelas**
+- [ ] 🟢 **Lista "Ler depois"**
+- [ ] 🟡 **Notas nos marcadores** (dar nome ou escrever um comentário numa página salva)
+- [ ] 🟡 **Detectar quadrinhos duplicados**
+- [ ] 🟡 **Reconhecer arquivos movidos ou renomeados** sem perder o progresso (hoje o progresso depende do caminho do arquivo)
+- [ ] 🟡 **Escaneamento automático** ao abrir o app e, no notebook, ao detectar arquivo novo na pasta
+- [ ] 🟡 **Estatísticas de leitura** (páginas lidas, quadrinhos concluídos, tempo de leitura)
+- [ ] 🟡 **Biblioteca oculta** protegida por PIN ou biometria
+
+### Formatos e arquivos
+
+- [ ] 🟡 **Suporte a `.cb7` e `.cbt`**, além de `.cbz` e `.cbr`
+- [ ] 🔴 **Suporte a PDF** (e depois EPUB de quadrinhos)
+- [ ] 🟡 **RAR protegido por senha** (pedir a senha ao abrir)
+- [ ] 🔴 **RAR em vários volumes**
+- [ ] 🟡 **Converter CBR para CBZ** dentro do app
+- [ ] 🟢 **Suporte a mais formatos de imagem** (AVIF, JPEG XL) onde o sistema permitir
+
+### Sincronização e backup
+
+- [ ] 🟢 **Exportar e importar a biblioteca** (progresso, marcadores, favoritos) em um arquivo
+- [ ] 🟡 **Sincronizar o progresso entre notebook e celular** por pasta compartilhada (Syncthing, Drive, Nextcloud)
+- [ ] 🟢 **Backup automático** do `library.json`
+
+### Aparência
+
+- [ ] 🟡 **Tema claro e tema escuro** com cor de destaque à escolha
+- [ ] 🟡 **Visual novo no Android** com Material 3 e ícone adaptativo
+- [ ] 🟡 **Traduções** (inglês, espanhol) com os textos separados do código
+- [ ] 🟢 **Tamanho das capas** ajustável na biblioteca (grade menor ou maior)
+
+### Notebook
+
+- [ ] 🟢 **Lembrar o tamanho e a posição da janela**
+- [ ] 🟡 **Arrastar e soltar** arquivos ou pastas na janela para adicionar
+- [ ] 🟡 **Associar `.cbz` e `.cbr`** ao app (abrir com dois cliques)
+- [ ] 🟡 **Atalhos de teclado configuráveis**
+- [ ] 🟡 **Instaladores prontos** (`.deb`, `.rpm`, `.msi`, `.dmg`) gerados automaticamente
+
+### Android
+
+- [ ] 🟡 **Widget "Continuar lendo"** na tela inicial
+- [ ] 🟡 **Layout próprio para tablets** e telas dobráveis
+- [ ] 🟡 **Compatibilidade com TalkBack** e outros recursos de acessibilidade
+- [ ] 🟢 **Limite de tamanho do cache** configurável (em MB)
+- [ ] 🟡 **Pré-carregar mais páginas** com economia de memória
+
+### Qualidade e projeto
+
+- [ ] 🟢 **Testes automatizados** do núcleo (`NaturalOrder`, `Spreads`, `Library`, leitura de CBZ/CBR)
+- [ ] 🟡 **Publicar o APK em Releases** automaticamente ao criar uma tag de versão
+- [ ] 🟡 **Gerar o `.jar` do notebook** para Linux, Windows e macOS pelo GitHub Actions
+- [ ] 🟢 **Atualizar as versões das ações** do workflow (os avisos amarelos de Node.js 20 e `setup-java`)
+- [ ] 🟡 **Migrar a biblioteca para SQLite** se ela passar de alguns milhares de quadrinhos
+- [ ] 🟡 **Tela de relatório de erros**, para copiar a mensagem quando um quadrinho não abrir
+- [ ] 🟢 **Escolher uma licença** e adicionar o arquivo `LICENSE`
+
+Teve uma ideia? Abra uma *issue* no repositório com a sugestão.
 
 ## Tecnologias
 
