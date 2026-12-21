@@ -128,7 +128,7 @@ final class ReaderView extends BorderPane {
                 e.consume();
             } else if (zoom <= 1.001) {
                 long now = System.currentTimeMillis();
-                if (now - lastWheel > 220 && e.getDeltaY() != 0) {
+                if (Cfg.wheelTurns() && now - lastWheel > 220 && e.getDeltaY() != 0) {
                     lastWheel = now;
                     step(e.getDeltaY() < 0 ? 1 : -1);
                 }
@@ -137,10 +137,12 @@ final class ReaderView extends BorderPane {
         });
         scroll.addEventFilter(ZoomEvent.ZOOM, e -> { zoomBy(e.getZoomFactor()); e.consume(); });
         scroll.setOnMouseClicked(e -> {
-            if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress() || zoom > 1.001) return;
+            if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress() || zoom > 1.001
+                    || !Cfg.clickTurns()) return;
             double x = e.getX() / Math.max(1, scroll.getWidth());
-            if (x < 0.33) stepVisual(-1);
-            else if (x > 0.67) stepVisual(1);
+            double zone = Cfg.zoneFraction();
+            if (x < zone) stepVisual(-1);
+            else if (x > 1 - zone) stepVisual(1);
         });
 
         sceneProperty().addListener((o, old, s) -> {
@@ -196,13 +198,16 @@ final class ReaderView extends BorderPane {
 
         starBtn.setOnAction(e -> toggleBookmark());
         marks.setOnShowing(e -> rebuildMarks());
-        Button coverBtn = new Button("Usar como capa");
+        Button coverBtn = new Button("Capa");
+        coverBtn.setTooltip(new Tooltip("Usar esta página como capa do quadrinho"));
         coverBtn.setOnAction(e -> useAsCover());
+        Button cfgBtn = new Button("Config.");
+        cfgBtn.setOnAction(e -> SettingsDialog.show(app.stage()));
         Button full = new Button("Tela cheia");
         full.setOnAction(e -> toggleFullscreen());
 
         top.getItems().addAll(back, title, new Separator(), twoBtn, rtlBtn, new Label("Efeito:"), fxBox,
-                new Separator(), zOut, zoomLabel, zIn, fit, fitW, new Separator(), starBtn, marks, coverBtn, full);
+                new Separator(), zOut, zoomLabel, zIn, fit, fitW, new Separator(), starBtn, marks, coverBtn, cfgBtn, full);
 
         for (Node n : top.getItems()) if (n instanceof Region) ((Region) n).setMinWidth(Region.USE_PREF_SIZE);
 
@@ -235,7 +240,7 @@ final class ReaderView extends BorderPane {
     // ---------------------------------------------------------- navegação
 
     private void rebuildSpreads(int page) {
-        spreads = Spreads.build(pages.size(), wide, twoPage, true);
+        spreads = Spreads.build(pages.size(), wide, twoPage, Cfg.coverAlone());
         cur = -1;
         showSpread(Spreads.indexOfPage(spreads, page), 0);
     }
@@ -416,7 +421,7 @@ final class ReaderView extends BorderPane {
     }
 
     private void setZoom(double z) {
-        zoom = Math.max(1.0, Math.min(5.0, z));
+        zoom = Math.max(1.0, Math.min(Cfg.maxZoom(), z));
         applyBarPolicy();
         resizeShown();
         zoomLabel.setText(Math.round(zoom * 100) + "%");
@@ -535,7 +540,8 @@ final class ReaderView extends BorderPane {
     private void toggleFullscreen() {
         boolean fs = !app.stage().isFullScreen();
         app.stage().setFullScreen(fs);
-        for (Node n : new Node[]{top, bottom}) { n.setVisible(!fs); n.setManaged(!fs); }
+        boolean hide = fs && Cfg.fullscreenHidesBars();
+        for (Node n : new Node[]{top, bottom}) { n.setVisible(!hide); n.setManaged(!hide); }
     }
 
     void dispose() {

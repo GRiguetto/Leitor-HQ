@@ -21,10 +21,11 @@ Ele varre o aparelho atrás dos seus quadrinhos, monta uma biblioteca com capas 
 | Ler depois | lista própria (filtro e selo) | lista própria (filtro e selo) |
 | Renomear / trocar a capa | menu do quadrinho + **Usar como capa** no leitor | menu do quadrinho + botão **Capa** no leitor |
 | Backup | exportar/importar + backup automático diário | exportar/importar + backup automático diário |
-| Configurações | atalhos fixos | tela de **Configurações** (zonas de toque, zoom, tela, memória) |
+| Configurações | janela de **Configurações** (cliques, zoom, qualidade, cache) | tela de **Configurações** (toques, zoom, tela, memória) |
 | Lido / não lido | automático na última página, ou manual | automático na última página, ou manual |
 | Continuar de onde parou | sim | sim |
 | Modo mangá (direita → esquerda) | tecla `M` | botão **Mangá** |
+| Abrir direto de um arquivo | **Abrir com** e arrastar e soltar | — |
 
 **Formatos de arquivo:** `.cbz` (ZIP) e `.cbr` (RAR4 e RAR5). O app decide o tipo pelo conteúdo do arquivo, não pela
 extensão, então um `.cbr` que na verdade é ZIP também abre.
@@ -41,6 +42,21 @@ extensão, então um `.cbr` que na verdade é ZIP também abre.
 > **Atenção:** o Gradle 8.9 usado no projeto **não roda em Java 23 ou mais novo**. Se o seu sistema tem Java 25 como
 > padrão, instale o 21 ao lado e use-o só para este projeto (veja abaixo). O sintoma é o erro
 > `Unsupported class file major version 69`.
+
+## Baixar pronto (sem compilar)
+
+Cada versão publicada aparece na aba **Releases** do repositório, com o APK do Android e o `.jar` do notebook para
+Linux, Windows e macOS. Baixe o arquivo do seu sistema e siga a parte de atalho abaixo (o jar é o mesmo `LeitorHQ.jar`).
+
+**Para publicar uma versão** (quem mantém o projeto):
+
+```bash
+git tag v1.3
+git push origin v1.3
+```
+
+O GitHub Actions roda os testes, gera o APK e os três jars e cria a release sozinho (leva uns 10 minutos).
+A cada commit na `main`, os mesmos arquivos também ficam disponíveis na aba **Actions**, em *Artifacts*.
 
 ## Instalação no notebook
 
@@ -119,14 +135,24 @@ cat > ~/.local/share/applications/leitorhq.desktop <<DESKTOP
 Type=Application
 Name=Leitor HQ
 Comment=Leitor de quadrinhos CBR/CBZ
-Exec=$JDK/bin/java -jar $HOME/.local/bin/LeitorHQ.jar
+Exec=$JDK/bin/java -jar $HOME/.local/bin/LeitorHQ.jar %f
 Icon=$HOME/.local/share/icons/leitorhq.svg
 Terminal=false
 Categories=Graphics;Viewer;
+MimeType=application/vnd.comicbook+zip;application/vnd.comicbook-rar;application/x-cbz;application/x-cbr;
 DESKTOP
 
 chmod +x ~/.local/share/applications/leitorhq.desktop
+update-desktop-database ~/.local/share/applications 2>/dev/null
 ```
+
+**Abrir `.cbz` e `.cbr` com dois cliques** (Linux): depois de criar o atalho acima, rode
+
+```bash
+xdg-mime default leitorhq.desktop application/vnd.comicbook+zip application/vnd.comicbook-rar
+```
+
+Ou, no gerenciador de arquivos, clique com o botão direito num quadrinho → **Abrir com** → **Leitor HQ**. O quadrinho entra na biblioteca (se ainda não estava) e abre direto.
 
 Depois procure **Leitor HQ** no menu de aplicativos. Se o `java` do seu terminal for o 25, edite a linha `Exec=` do
 arquivo `.desktop` e coloque o caminho completo do Java 21, por exemplo `/usr/lib/jvm/temurin-21-jdk/bin/java`.
@@ -135,10 +161,10 @@ arquivo `.desktop` e coloque o caminho completo do Java 21, por exemplo `/usr/li
 
 ```bat
 @echo off
-start "" javaw -jar "%~dp0LeitorHQ.jar"
+start "" javaw -jar "%~dp0LeitorHQ.jar" %*
 ```
 
-Clique com o botão direito no `.bat` → **Enviar para → Área de trabalho (atalho)**.
+Clique com o botão direito no `.bat` → **Enviar para → Área de trabalho (atalho)**. Para abrir quadrinhos com dois cliques: botão direito num `.cbz` → **Abrir com → Escolher outro aplicativo** → escolha o `LeitorHQ.bat`.
 
 **Instalador próprio (opcional):** o `jpackage`, que vem no JDK, gera um instalador nativo:
 
@@ -201,6 +227,8 @@ adb install -r android/build/outputs/apk/debug/android-debug.apk
 2. O app conta as páginas e gera as capas em segundo plano (a barra de status mostra o andamento).
 3. Clique numa capa para ler.
 4. Use **Reescanear** quando adicionar quadrinhos novos nas pastas.
+5. **Arrastar e soltar:** solte arquivos `.cbz` / `.cbr` ou pastas na janela para adicionar.
+6. **Abrir com:** clique com o botão direito num quadrinho no gerenciador de arquivos e abra com o Leitor HQ (veja *Criar um atalho*).
 
 **Android:** menu ⋮ → **Escanear dispositivo**.
 
@@ -252,6 +280,7 @@ quando você passa da primeira. Dá para mudar na mão a qualquer momento. Ao re
 | Ir para um marcador | menu **Marcadores** |
 | Efeito ao virar | caixa **Efeito** na barra de cima |
 | Tela cheia | `F` ou `F11` |
+| Abrir as configurações | botão **Config.** na barra de cima (ou **Configurações** na biblioteca) |
 | Voltar para a biblioteca | `Esc` ou **◀ Biblioteca** |
 
 ### Lendo no Android
@@ -295,6 +324,7 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
 | | Zoom máximo | 3x, 4x, 6x ou 8x. |
 | Leitura | Efeito ao virar página | Deslizar, Desvanecer, Profundidade, Cubo 3D ou Nenhum. |
 | | Duas páginas / Capa sozinha / Modo mangá | Valores iniciais da leitura. |
+| | Duas páginas automático ao deitar | Em paisagem liga o modo duas páginas e em pé desliga. |
 | Tela | Manter a tela ligada | Evita apagar enquanto lê. |
 | | Esconder as barras do sistema | Tela cheia ao ler. |
 | | Orientação | Automática, sempre em pé ou sempre deitado. |
@@ -311,6 +341,24 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
   largas (mais largas que altas, as páginas duplas) ficam sozinhas na tela.
 - **Mangá:** inverte a direção. A próxima página fica à esquerda, e no modo duas páginas a primeira página do par fica à direita.
 - **Marcadores:** são salvos por quadrinho. No modo duas páginas, salvar marca a primeira página do par.
+
+### Configurações (notebook)
+
+Botão **Configurações** na biblioteca ou **Config.** dentro do leitor. Tudo é salvo na hora.
+
+| Seção | Opção | O que faz |
+|---|---|---|
+| Virar páginas | Roda do mouse vira a página | Liga/desliga (com o zoom em 100%). |
+| | Clique nas laterais vira a página | Liga/desliga (com o zoom em 100%). |
+| | Largura das zonas de clique | Estreita 25%, Média 33% ou Larga 45% de cada lado. |
+| Zoom | Zoom máximo | 3x, 4x, 5x (padrão) ou 8x. |
+| Leitura | Capa sozinha no modo duas páginas | Liga/desliga. |
+| | Esconder as barras em tela cheia | Liga/desliga. |
+| Memória e qualidade | Qualidade das páginas | Economia, Normal ou Alta (vale para as próximas páginas). |
+| | Tamanho máximo do cache | 256 MB, 512 MB, 1 GB (padrão), 2 GB ou sem limite. |
+| Manutenção | Limpar o cache / Restaurar padrões | Libera espaço; volta tudo ao original. |
+
+Duas páginas, modo mangá e efeito ao virar ficam na barra do leitor.
 
 ## Onde ficam os dados
 
@@ -375,7 +423,7 @@ O `core` concentra toda a lógica, e as duas telas só a chamam. Assim, notebook
 - RAR protegido por senha ou em vários volumes não abre.
 - Não há sincronização de progresso entre notebook e celular (cada um tem a sua biblioteca).
 - No Android o app usa acesso a todos os arquivos, por isso não é indicado para a Play Store.
-- A tela de configurações existe só no Android; no notebook os atalhos são fixos.
+- Os atalhos de teclado do notebook são fixos (ainda não dá para remapear).
 
 Veja a lista de melhorias previstas em [Melhorias planejadas](#melhorias-planejadas).
 
@@ -391,9 +439,10 @@ Maior ganho no dia a dia com menos esforço:
 - [x] 🟢 **Seção "Continuar lendo"** no topo da biblioteca, com os últimos quadrinhos abertos
 - [ ] 🟡 **Abrir a próxima edição** automaticamente ao terminar um quadrinho da mesma coleção
 - [ ] 🟡 **Seleção múltipla** na biblioteca (marcar vários como lidos, mudar a coleção de vários, remover vários)
-- [ ] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** (`Abrir com → Leitor HQ`), sem precisar escanear
+- [x] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** no notebook (`Abrir com → Leitor HQ`)
+- [ ] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** no Android, sem precisar escanear
 - [ ] 🟡 **Escolher pastas específicas no Android**, em vez de acesso a todos os arquivos
-- [ ] 🟡 **Tela de configurações no notebook**, com as mesmas opções do Android
+- [x] 🟡 **Tela de configurações no notebook**, com as mesmas opções do Android
 
 ### Leitura
 
@@ -403,7 +452,7 @@ Maior ganho no dia a dia com menos esforço:
 - [x] 🟢 **Girar a página** manualmente (Android)
 - [ ] 🟡 **Cortar margens** automaticamente para a página ocupar mais a tela
 - [x] 🟢 **Brilho, filtro de luz azul e tom sépia ou cinza** dentro do leitor (Android)
-- [ ] 🟡 **Modo duas páginas automático** quando o celular está deitado
+- [x] 🟡 **Modo duas páginas automático** quando o celular está deitado (Android)
 - [ ] 🟡 **Ajustar a velocidade do efeito** de virar página
 - [x] 🟢 **Vibração leve ao virar** (Android)
 - [ ] 🔴 **Efeito de folha realmente virando** (page curl)
@@ -449,8 +498,8 @@ Maior ganho no dia a dia com menos esforço:
 ### Notebook
 
 - [x] 🟢 **Lembrar o tamanho e a posição da janela**
-- [ ] 🟡 **Arrastar e soltar** arquivos ou pastas na janela para adicionar
-- [ ] 🟡 **Associar `.cbz` e `.cbr`** ao app (abrir com dois cliques)
+- [x] 🟡 **Arrastar e soltar** arquivos ou pastas na janela para adicionar
+- [x] 🟡 **Associar `.cbz` e `.cbr`** ao app (abrir com dois cliques; Linux e Windows)
 - [ ] 🟡 **Atalhos de teclado configuráveis**
 - [ ] 🟡 **Instaladores prontos** (`.deb`, `.rpm`, `.msi`, `.dmg`) gerados automaticamente
 
@@ -465,8 +514,8 @@ Maior ganho no dia a dia com menos esforço:
 ### Qualidade e projeto
 
 - [x] 🟢 **Testes automatizados** do núcleo (`NaturalOrder`, `Spreads`, `Library`, leitura de CBZ, cache)
-- [ ] 🟡 **Publicar o APK em Releases** automaticamente ao criar uma tag de versão
-- [ ] 🟡 **Gerar o `.jar` do notebook** para Linux, Windows e macOS pelo GitHub Actions
+- [x] 🟡 **Publicar o APK em Releases** automaticamente ao criar uma tag de versão (junto com os jars do notebook)
+- [x] 🟡 **Gerar o `.jar` do notebook** para Linux, Windows e macOS pelo GitHub Actions
 - [x] 🟢 **Atualizar as versões das ações** do workflow (checkout, setup-java e upload-artifact na v6)
 - [ ] 🟡 **Migrar a biblioteca para SQLite** se ela passar de alguns milhares de quadrinhos
 - [ ] 🟡 **Tela de relatório de erros**, para copiar a mensagem quando um quadrinho não abrir

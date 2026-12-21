@@ -15,8 +15,6 @@ import java.util.Iterator;
 
 /** Carrega páginas via ImageIO (aceita JPG, PNG, GIF, BMP e, com os plugins, WebP e JPEG CMYK). */
 final class PageLoader {
-    private static final int MAX_SIDE = 3000;
-
     static Image load(File f) throws IOException {
         BufferedImage bi = ImageIO.read(f);
         if (bi == null) throw new IOException("Formato de imagem não suportado: " + f.getName());
@@ -26,8 +24,9 @@ final class PageLoader {
     private static BufferedImage limit(BufferedImage src) {
         int w = src.getWidth(), h = src.getHeight();
         int max = Math.max(w, h);
-        if (max <= MAX_SIDE) return src;
-        double s = (double) MAX_SIDE / max;
+        int limit = Cfg.maxSide();
+        if (max <= limit) return src;
+        double s = (double) limit / max;
         int nw = Math.max(1, (int) (w * s)), nh = Math.max(1, (int) (h * s));
         BufferedImage out = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();

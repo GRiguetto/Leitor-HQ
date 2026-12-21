@@ -62,6 +62,8 @@ final class Settings {
 
     // --- leitura
     boolean coverAlone() { return p.getBoolean("coverAlone", true); }
+    /** Liga o modo duas páginas ao deitar o celular e desliga em pé. */
+    boolean autoTwo() { return p.getBoolean("autoTwo", false); }
 
     // --- tela
     boolean keepOn() { return p.getBoolean("keepOn", true); }
@@ -84,7 +86,7 @@ final class Settings {
     /** Muda quando alguma configuração que exige recriar a tela do leitor muda. */
     String signature() {
         return swipe() + "|" + invertTap() + "|" + zone() + "|" + tapWhenZoomed() + "|" + volumeKeys()
-                + "|" + doubleTapZoom() + "|" + maxZoomIndex() + "|" + coverAlone() + "|" + keepOn()
+                + "|" + doubleTapZoom() + "|" + maxZoomIndex() + "|" + coverAlone() + "|" + autoTwo() + "|" + keepOn()
                 + "|" + immersive() + "|" + orientation() + "|" + quality()
                 + "|" + longPress() + "|" + haptic() + "|" + tone() + "|" + brightness();
     }

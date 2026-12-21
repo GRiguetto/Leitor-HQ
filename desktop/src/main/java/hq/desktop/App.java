@@ -62,9 +62,28 @@ public final class App extends Application {
         });
         stage.show();
         libraryView.start();
+        openFromArguments();
     }
 
     Stage stage() { return stage; }
+
+    /** "Abrir com Leitor HQ" no gerenciador de arquivos: o caminho vem como argumento. */
+    private void openFromArguments() {
+        for (String a : getParameters().getUnnamed()) {
+            File f;
+            try {
+                f = a.startsWith("file:") ? new File(java.net.URI.create(a)) : new File(a);
+            } catch (Exception e) {
+                continue;
+            }
+            Comic c = lib.addFile(f);
+            if (c != null) {
+                libraryView.refresh();
+                Platform.runLater(() -> open(c));
+                return;
+            }
+        }
+    }
 
     /** Guarda tamanho e posição da janela para abrir do mesmo jeito da próxima vez. */
     private void saveWindow() {
@@ -99,10 +118,16 @@ public final class App extends Application {
 
         Task<Opened> task = new Task<>() {
             @Override protected Opened call() throws Exception {
-                List<File> pages = PageCache.prepare(c.file(), c.id, Dirs.CACHE, (d, t) -> {
+                List<File> pages = PageCache.prepare(c.file(), c.id, Dirs.CACHE, Cfg.cacheBytes(), (d, t) -> {
                     updateProgress(d, t);
                     updateMessage("Descompactando " + d + " / " + t);
                 });
+                if (!c.hasCover) { // quadrinho aberto direto, sem passar pela indexação: já aproveita para fazer a capa
+                    try {
+                        byte[] first = java.nio.file.Files.readAllBytes(pages.get(0).toPath());
+                        if (Covers.save(c, first)) c.hasCover = true;
+                    } catch (Exception ignored) {}
+                }
                 boolean[] wide = new boolean[pages.size()];
                 for (int i = 0; i < wide.length; i++) wide[i] = PageLoader.isWide(pages.get(i));
                 return new Opened(pages, wide);

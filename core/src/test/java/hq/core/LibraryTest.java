@@ -32,6 +32,34 @@ class LibraryTest {
     }
 
     @Test
+    void addFileAdicionaUmArquivoEReaproveitaOQueJaExiste() throws IOException {
+        File f = TestFiles.cbz(new File(tmp, "soltos"), "Solto_03.cbz", "1.jpg");
+        Library lib = newLib();
+        Comic c = lib.addFile(f);
+        assertNotNull(c);
+        assertEquals("Solto 03", c.title);
+        assertEquals("soltos", c.collection);
+        c.lastPage = 5;
+
+        Comic again = lib.addFile(f);                 // mesmo arquivo: não duplica e mantém o progresso
+        assertEquals(1, lib.all().size());
+        assertEquals(5, again.lastPage);
+
+        lib.scan(Collections.singletonList(new File(tmp, "soltos")), null);  // escanear também não duplica
+        assertEquals(1, lib.all().size());
+    }
+
+    @Test
+    void addFileRecusaArquivoQueNaoEhQuadrinho() throws IOException {
+        File txt = new File(tmp, "leiame.txt");
+        Files.write(txt.toPath(), "oi".getBytes("UTF-8"));
+        Library lib = newLib();
+        assertEquals(null, lib.addFile(txt));
+        assertEquals(null, lib.addFile(new File(tmp, "nao-existe.cbz")));
+        assertEquals(0, lib.all().size());
+    }
+
+    @Test
     void salvaERecarregaProgressoEMarcadores() throws IOException {
         TestFiles.cbz(new File(tmp, "hq"), "a.cbz", "1.jpg");
         Library lib = newLib();

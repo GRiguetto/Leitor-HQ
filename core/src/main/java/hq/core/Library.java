@@ -121,6 +121,39 @@ public final class Library {
         return t.replace('_', ' ').trim();
     }
 
+
+    private Comic newComic(File f) {
+        Comic c = new Comic();
+        c.id = idFor(f);
+        c.path = f.getAbsolutePath();
+        c.title = prettyTitle(f.getName());
+        File parent = f.getAbsoluteFile().getParentFile();
+        c.collection = parent != null && parent.getName().length() > 0 ? parent.getName() : "Sem coleção";
+        c.addedAt = System.currentTimeMillis();
+        c.size = f.length();
+        return c;
+    }
+
+    /**
+     * Coloca um arquivo .cbz/.cbr na biblioteca (usado ao abrir pelo gerenciador de arquivos ou ao arrastar).
+     * Se ele já estava na biblioteca, devolve o que já existia, com o progresso.
+     * @return o quadrinho, ou null se o arquivo não existe ou não é .cbz/.cbr
+     */
+    public Comic addFile(File f) {
+        if (f == null || !f.isFile() || !ComicArchive.isComicFile(f.getName())) return null;
+        Comic c;
+        synchronized (this) {
+            String id = idFor(f);
+            c = byId.get(id);
+            if (c == null) {
+                c = newComic(f);
+                byId.put(id, c);
+            }
+        }
+        save();
+        return c;
+    }
+
     /** Procura .cbz/.cbr dentro das pastas. Novos entram na biblioteca; sumidos saem. */
     public int scan(Collection<File> roots, ScanListener listener) {
         final List<File> found = new ArrayList<>();
@@ -167,14 +200,7 @@ public final class Library {
                 String id = idFor(f);
                 seen.add(id);
                 if (byId.containsKey(id)) continue;
-                Comic c = new Comic();
-                c.id = id;
-                c.path = f.getAbsolutePath();
-                c.title = prettyTitle(f.getName());
-                File parent = f.getParentFile();
-                c.collection = parent != null && parent.getName().length() > 0 ? parent.getName() : "Sem coleção";
-                c.addedAt = System.currentTimeMillis();
-                c.size = f.length();
+                Comic c = newComic(f);
                 byId.put(id, c);
                 added++;
             }

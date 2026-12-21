@@ -87,6 +87,8 @@ public class SettingsActivity extends AppCompatActivity {
         toggle("Modo duas páginas", "Mostra duas páginas lado a lado.", "two", false);
         toggle("Capa sozinha no modo duas páginas",
                 "A primeira página fica sozinha, como numa revista.", "coverAlone", true);
+        toggle("Duas páginas automático ao deitar o celular",
+                "Em paisagem liga o modo duas páginas; em pé, desliga. Substitui a opção acima.", "autoTwo", false);
         toggle("Modo mangá", "Lê da direita para a esquerda.", "rtl", false);
 
         header("Tela");

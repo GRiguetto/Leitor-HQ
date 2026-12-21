@@ -3,6 +3,7 @@ package hq.android;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -109,7 +110,7 @@ public class ReaderActivity extends AppCompatActivity {
         }
         comic = HqApp.library.get(getIntent().getStringExtra(EXTRA_ID));
         if (comic == null) { finish(); return; }
-        twoPage = cfg.twoPage();
+        twoPage = cfg.autoTwo() ? isLandscape() : cfg.twoPage();
         rtl = cfg.rtl();
         effect = cfg.effect();
 
@@ -180,14 +181,32 @@ public class ReaderActivity extends AppCompatActivity {
         // Voltou da tela de configurações: aplica o que mudou.
         if (!cfg.signature().equals(sigAtStart)) { recreate(); return; }
         if (pager == null) return;
-        boolean changed = twoPage != cfg.twoPage() || rtl != cfg.rtl();
-        twoPage = cfg.twoPage();
+        boolean wantTwo = cfg.autoTwo() ? isLandscape() : cfg.twoPage();
+        boolean changed = twoPage != wantTwo || rtl != cfg.rtl();
+        twoPage = wantTwo;
         rtl = cfg.rtl();
         effect = cfg.effect();
         refreshLabels();
         applyDirection();
         applyTransformer();
         if (changed) rebuildSpreads(currentPage());
+    }
+
+    private boolean isLandscape() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    /** Girou o celular: com "duas páginas automático", deitado = duas páginas, em pé = uma. */
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (pager == null || !cfg.autoTwo()) return;
+        boolean land = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (land != twoPage) {
+            twoPage = land;
+            refreshLabels();
+            rebuildSpreads(currentPage());
+        }
     }
 
     // ------------------------------------------------------------------ barras

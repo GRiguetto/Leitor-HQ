@@ -10,6 +10,7 @@ import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -94,7 +95,10 @@ final class LibraryView extends BorderPane {
             refreshKeepScroll();
         });
 
-        ToolBar bar = new ToolBar(add, rescan, backup, new Separator(), search, new Label("Mostrar:"), filterBox,
+        Button settings = new Button("Configurações");
+        settings.setOnAction(e -> SettingsDialog.show(app.stage()));
+
+        ToolBar bar = new ToolBar(add, rescan, backup, settings, new Separator(), search, new Label("Mostrar:"), filterBox,
                 collBox, new Label("Ordem:"), sortBox, new Label("Capas:"), sizeBox);
         setTop(bar);
 
@@ -124,6 +128,18 @@ final class LibraryView extends BorderPane {
 
         status.getStyleClass().add("status");
         setBottom(status);
+
+        // arrastar arquivos .cbz/.cbr ou pastas para dentro da janela
+        setOnDragOver(e -> {
+            if (e.getDragboard().hasFiles()) e.acceptTransferModes(TransferMode.COPY);
+            e.consume();
+        });
+        setOnDragDropped(e -> {
+            boolean ok = e.getDragboard().hasFiles();
+            if (ok) handleDrop(e.getDragboard().getFiles());
+            e.setDropCompleted(ok);
+            e.consume();
+        });
 
         scroll.vvalueProperty().addListener((o, a, b) -> queueVisible());
         scroll.viewportBoundsProperty().addListener((o, a, b) -> queueVisible());
@@ -425,6 +441,23 @@ final class LibraryView extends BorderPane {
     }
 
     // ---------------------------------------------------------------- escanear
+
+    /** Arquivos soltos entram direto; pastas são escaneadas. */
+    private void handleDrop(List<File> files) {
+        List<File> dirs = new ArrayList<>();
+        int added = 0;
+        for (File f : files) {
+            if (f.isDirectory()) dirs.add(f);
+            else if (lib.addFile(f) != null) added++;
+        }
+        if (!dirs.isEmpty()) {
+            scan(dirs);
+        } else {
+            refresh();
+            indexPending();
+            setExtra(added + " quadrinho(s) adicionado(s)");
+        }
+    }
 
     private void addFolder() {
         DirectoryChooser ch = new DirectoryChooser();
