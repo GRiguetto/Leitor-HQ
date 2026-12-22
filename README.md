@@ -499,7 +499,7 @@ Maior ganho no dia a dia com menos esforço:
 
 - [x] 🟢 **Lembrar o tamanho e a posição da janela**
 - [x] 🟡 **Arrastar e soltar** arquivos ou pastas na janela para adicionar
-- [ ] 🟡 **Associar `.cbz` e `.cbr`** ao app (abrir com dois cliques; Linux e Windows)
+- [x] 🟡 **Associar `.cbz` e `.cbr`** ao app (abrir com dois cliques; Linux e Windows)
 - [ ] 🟡 **Atalhos de teclado configuráveis**
 - [ ] 🟡 **Instaladores prontos** (`.deb`, `.rpm`, `.msi`, `.dmg`) gerados automaticamente
 
