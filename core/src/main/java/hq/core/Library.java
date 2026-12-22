@@ -316,6 +316,42 @@ public final class Library {
         return res;
     }
 
+    /** Ordem usada na biblioteca: por coleção e depois por título, em ordem natural (Batman 2 antes de Batman 10). */
+    static int compareByTitle(Comic a, Comic b) {
+        return NaturalOrder.INSTANCE.compare(
+                (a.collection == null ? "" : a.collection) + "/" + a.title,
+                (b.collection == null ? "" : b.collection) + "/" + b.title);
+    }
+
+    /**
+     * A próxima edição: o quadrinho que vem depois do atual, na mesma coleção, na ordem da biblioteca.
+     *
+     * @param skipRead pula as edições já lidas
+     * @param usable   quem pode ser aberto (por exemplo, o arquivo ainda existe); null = qualquer um
+     * @return a próxima edição, ou null se o atual é o último da coleção
+     */
+    public static Comic nextInCollection(Collection<Comic> all, Comic current, boolean skipRead,
+                                         java.util.function.Predicate<Comic> usable) {
+        if (current == null || current.collection == null) return null;
+        List<Comic> inCollection = new ArrayList<>();
+        for (Comic c : all) {
+            if (current.collection.equals(c.collection) && c.pageCount >= 0) inCollection.add(c);
+        }
+        inCollection.sort(Library::compareByTitle);
+        int i = -1;
+        for (int k = 0; k < inCollection.size(); k++) {
+            if (inCollection.get(k).id.equals(current.id)) { i = k; break; }
+        }
+        if (i < 0) return null;
+        for (int j = i + 1; j < inCollection.size(); j++) {
+            Comic c = inCollection.get(j);
+            if (skipRead && c.read) continue;
+            if (usable != null && !usable.test(c)) continue;
+            return c;
+        }
+        return null;
+    }
+
     /** "Continuar lendo": quadrinhos já abertos e ainda não terminados, do mais recente para o mais antigo. */
     public static List<Comic> recent(Collection<Comic> all, int limit) {
         List<Comic> out = new ArrayList<>();
@@ -336,9 +372,7 @@ public final class Library {
                     || (c.collection != null && c.collection.toLowerCase(Locale.ROOT).contains(q)))) continue;
             out.add(c);
         }
-        Comparator<Comic> byTitle = (a, b) -> NaturalOrder.INSTANCE.compare(
-                (a.collection == null ? "" : a.collection) + "/" + a.title,
-                (b.collection == null ? "" : b.collection) + "/" + b.title);
+        Comparator<Comic> byTitle = Library::compareByTitle;
         switch (sort) {
             case ADDED: out.sort((a, b) -> Long.compare(b.addedAt, a.addedAt)); break;
             case LAST_OPENED:

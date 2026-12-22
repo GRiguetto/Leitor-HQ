@@ -76,6 +76,8 @@ final class ReaderView extends BorderPane {
     private final ScrollPane scroll = new ScrollPane();
     private final StackPane holder = new StackPane();
     private final Label pageLabel = new Label();
+    private final Label endHint = new Label();
+    private boolean navigating;
     private final Label zoomLabel = new Label("100%");
     private final Slider slider = new Slider();
     private final Button starBtn = new Button();
@@ -225,12 +227,17 @@ final class ReaderView extends BorderPane {
             if (!changing && !adjusting) goToPage((int) Math.round(slider.getValue()) - 1);
         });
         HBox.setHgrow(slider, Priority.ALWAYS);
+        endHint.getStyleClass().add("reader-label");
+        endHint.setStyle("-fx-text-fill: #e5a00d;");
+        endHint.setMaxWidth(340);
+        endHint.setVisible(false);
+        endHint.setManaged(false);
         pageLabel.getStyleClass().add("reader-label");
         pageLabel.setMinWidth(110);
         pageLabel.setAlignment(Pos.CENTER_RIGHT);
         bottom.setAlignment(Pos.CENTER);
         bottom.setStyle("-fx-padding: 8 12 8 12; -fx-background-color: #1d1e22;");
-        bottom.getChildren().addAll(prev, slider, next, pageLabel);
+        bottom.getChildren().addAll(prev, slider, next, endHint, pageLabel);
     }
 
     private void applyOrientation() {
@@ -263,8 +270,36 @@ final class ReaderView extends BorderPane {
     /** +1 = próxima página (na ordem de leitura), -1 = anterior. */
     private void step(int d) {
         int target = want + d;
-        if (target < 0 || target >= spreads.size()) return;
+        if (target >= spreads.size()) { // tentou avançar depois da última página
+            if (d > 0) onEndReached();
+            return;
+        }
+        if (target < 0) return;
         showSpread(target, d);
+    }
+
+    /** A próxima edição da coleção (ou null), conforme as configurações. */
+    private Comic findNextEdition() {
+        return Library.nextInCollection(lib.all(), comic, Cfg.nextSkipRead(), c -> c.file().isFile());
+    }
+
+    /** Passou da última página: abre a próxima edição (direto ou perguntando), se houver. */
+    private void onEndReached() {
+        if (navigating || Cfg.nextEdition() == 2) return;
+        Comic next = findNextEdition();
+        if (next == null) return;
+        if (Cfg.nextEdition() == 1) {
+            ButtonType open = new ButtonType("Abrir", ButtonBar.ButtonData.OK_DONE);
+            ButtonType stay = new ButtonType("Ficar aqui", ButtonBar.ButtonData.CANCEL_CLOSE);
+            Alert a = new Alert(Alert.AlertType.CONFIRMATION, next.title, open, stay);
+            a.setHeaderText("Abrir a próxima edição?");
+            a.initOwner(app.stage());
+            if (a.showAndWait().orElse(stay) != open) return;
+        }
+        navigating = true;
+        saveTimer.stop();
+        lib.save();
+        app.open(next);
     }
 
     /** +1 = para a direita da tela, -1 = para a esquerda (no modo mangá, direita = anterior). */
@@ -456,6 +491,19 @@ final class ReaderView extends BorderPane {
         slider.setValue(sp[0] + 1);
         adjusting = false;
         starBtn.setText(isBookmarked(sp) ? "★ Salva" : "☆ Salvar página");
+        updateEndHint();
+    }
+
+    /** Na última tela, avisa que dá para abrir a próxima edição vendo mais uma vez a seta/clique para a frente. */
+    private void updateEndHint() {
+        String text = "";
+        if (cur == spreads.size() - 1 && Cfg.nextEdition() != 2) {
+            Comic next = findNextEdition();
+            text = next != null ? "Fim. Avance de novo para abrir: " + next.title : "Fim da coleção";
+        }
+        endHint.setText(text);
+        endHint.setVisible(!text.isEmpty());
+        endHint.setManaged(!text.isEmpty());
     }
 
     private boolean isBookmarked(int[] sp) {

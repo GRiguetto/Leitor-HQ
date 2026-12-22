@@ -104,6 +104,10 @@ public final class App extends Application {
     }
 
     void open(Comic c) {
+        if (reader != null) { // veio do leitor (por exemplo, "próxima edição"): fecha o anterior
+            reader.dispose();
+            reader = null;
+        }
         if (!c.file().isFile()) {
             new Alert(Alert.AlertType.ERROR, "O arquivo não existe mais:\n" + c.path).showAndWait();
             return;

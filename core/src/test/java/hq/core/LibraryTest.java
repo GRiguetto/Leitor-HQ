@@ -130,6 +130,36 @@ class LibraryTest {
     }
 
     @Test
+    void proximaEdicaoSegueAOrdemNaturalDentroDaColecao() {
+        Comic b2 = comic("b2", "Batman 2", "Batman");
+        Comic b10 = comic("b10", "Batman 10", "Batman");
+        Comic b1 = comic("b1", "Batman 1", "Batman");
+        Comic s1 = comic("s1", "Superman 1", "Superman");
+        List<Comic> all = java.util.Arrays.asList(b10, s1, b2, b1);
+
+        assertEquals("b2", Library.nextInCollection(all, b1, false, null).id);
+        assertEquals("b10", Library.nextInCollection(all, b2, false, null).id);  // 10 vem depois do 2
+        assertEquals(null, Library.nextInCollection(all, b10, false, null));      // último da coleção
+        assertEquals(null, Library.nextInCollection(all, s1, false, null));       // outra coleção não entra
+    }
+
+    @Test
+    void proximaEdicaoPodePularLidasEArquivosInutilizaveis() {
+        Comic a = comic("a", "HQ 1", "X");
+        Comic b = comic("b", "HQ 2", "X");
+        Comic c = comic("c", "HQ 3", "X");
+        Comic d = comic("d", "HQ 4", "X");
+        b.markRead(true);
+        c.pageCount = -1;                                   // ilegível: nunca é sugerido
+        List<Comic> all = java.util.Arrays.asList(a, b, c, d);
+
+        assertEquals("b", Library.nextInCollection(all, a, false, null).id);
+        assertEquals("d", Library.nextInCollection(all, a, true, null).id);            // pulou a lida e a ilegível
+        assertEquals("d", Library.nextInCollection(all, a, false, x -> !x.id.equals("b")).id);
+        assertEquals(null, Library.nextInCollection(all, d, true, null));
+    }
+
+    @Test
     void backupAutomaticoEUmPorDia() throws IOException {
         Library lib = newLib();
         lib.save();   // cria o arquivo

@@ -18,6 +18,7 @@ Ele varre o aparelho atrás dos seus quadrinhos, monta uma biblioteca com capas 
 | Salvar quadrinhos | biblioteca salva + favoritos ★ | biblioteca salva + favoritos ★ |
 | Organizar | coleções, busca, filtros e ordenação | coleções, busca, filtros e ordenação |
 | Continuar lendo | faixa no topo da biblioteca | faixa no topo da biblioteca |
+| Próxima edição | avançar na última página abre a próxima da coleção | avançar na última página abre a próxima da coleção |
 | Ler depois | lista própria (filtro e selo) | lista própria (filtro e selo) |
 | Renomear / trocar a capa | menu do quadrinho + **Usar como capa** no leitor | menu do quadrinho + botão **Capa** no leitor |
 | Backup | exportar/importar + backup automático diário | exportar/importar + backup automático diário |
@@ -325,6 +326,8 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
 | Leitura | Efeito ao virar página | Deslizar, Desvanecer, Profundidade, Cubo 3D ou Nenhum. |
 | | Duas páginas / Capa sozinha / Modo mangá | Valores iniciais da leitura. |
 | | Duas páginas automático ao deitar | Em paisagem liga o modo duas páginas e em pé desliga. |
+| | Ao avançar na última página | Abrir a próxima edição automaticamente, perguntar antes ou não abrir. |
+| | Pular as edições já lidas | Ao abrir a próxima, passa direto pelas já lidas. |
 | Tela | Manter a tela ligada | Evita apagar enquanto lê. |
 | | Esconder as barras do sistema | Tela cheia ao ler. |
 | | Orientação | Automática, sempre em pé ou sempre deitado. |
@@ -340,6 +343,7 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
 - **Duas páginas:** a capa fica sozinha, como numa revista impressa. As demais viram pares (2-3, 4-5…). Páginas
   largas (mais largas que altas, as páginas duplas) ficam sozinhas na tela.
 - **Mangá:** inverte a direção. A próxima página fica à esquerda, e no modo duas páginas a primeira página do par fica à direita.
+- **Próxima edição:** na última página, o app avisa qual é a próxima edição da coleção. Ao avançar mais uma vez (seta, clique ou toque na lateral, roda do mouse, botão de volume), ela abre sozinha e o quadrinho que você terminou fica marcado como lido. A próxima é a que vem depois na ordem da biblioteca, dentro da mesma coleção (Batman 2 vem antes de Batman 10). Em **Configurações → Ao avançar na última página** você escolhe entre *Abrir automaticamente*, *Perguntar antes* ou *Não abrir*, e pode ligar *Pular as edições já lidas*. No último quadrinho da coleção aparece "Fim da coleção".
 - **Marcadores:** são salvos por quadrinho. No modo duas páginas, salvar marca a primeira página do par.
 
 ### Configurações (notebook)
@@ -353,6 +357,8 @@ Botão **Configurações** na biblioteca ou **Config.** dentro do leitor. Tudo �
 | | Largura das zonas de clique | Estreita 25%, Média 33% ou Larga 45% de cada lado. |
 | Zoom | Zoom máximo | 3x, 4x, 5x (padrão) ou 8x. |
 | Leitura | Capa sozinha no modo duas páginas | Liga/desliga. |
+| | Ao avançar na última página | Abrir a próxima edição automaticamente, perguntar antes ou não abrir. |
+| | Pular as edições já lidas | Ao abrir a próxima, passa direto pelas já lidas. |
 | | Esconder as barras em tela cheia | Liga/desliga. |
 | Memória e qualidade | Qualidade das páginas | Economia, Normal ou Alta (vale para as próximas páginas). |
 | | Tamanho máximo do cache | 256 MB, 512 MB, 1 GB (padrão), 2 GB ou sem limite. |
@@ -437,7 +443,7 @@ Dificuldade: 🟢 fácil · 🟡 média · 🔴 trabalhosa.
 Maior ganho no dia a dia com menos esforço:
 
 - [x] 🟢 **Seção "Continuar lendo"** no topo da biblioteca, com os últimos quadrinhos abertos
-- [ ] 🟡 **Abrir a próxima edição** automaticamente ao terminar um quadrinho da mesma coleção
+- [x] 🟡 **Abrir a próxima edição** automaticamente ao terminar um quadrinho da mesma coleção
 - [ ] 🟡 **Seleção múltipla** na biblioteca (marcar vários como lidos, mudar a coleção de vários, remover vários)
 - [x] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** no notebook (`Abrir com → Leitor HQ`)
 - [ ] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** no Android, sem precisar escanear

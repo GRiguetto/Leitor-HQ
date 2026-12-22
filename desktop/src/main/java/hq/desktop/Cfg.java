@@ -16,6 +16,8 @@ final class Cfg {
     static final String[] CACHE_LIMITS = {"256 MB", "512 MB", "1 GB", "2 GB", "Sem limite"};
     static final long[] CACHE_BYTES = {256L << 20, 512L << 20, 1L << 30, 2L << 30, 0L};
 
+    static final String[] NEXT_EDITION = {"Abrir automaticamente", "Perguntar antes", "Não abrir"};
+
     private Cfg() {}
 
     static int idx(String key, int def, int size) {
@@ -31,6 +33,10 @@ final class Cfg {
     static double maxZoom() { return MAX_ZOOM_VALUE[idx("maxzoom", 2, MAX_ZOOMS.length)]; }
     static int maxSide() { return QUALITY_SIDE[idx("quality", 1, QUALITIES.length)]; }
     static long cacheBytes() { return CACHE_BYTES[idx("cacheMb", 2, CACHE_LIMITS.length)]; }
+
+    /** O que fazer ao tentar avançar na última página: 0 = abrir a próxima edição, 1 = perguntar, 2 = nada. */
+    static int nextEdition() { return idx("nextEd", 0, NEXT_EDITION.length); }
+    static boolean nextSkipRead() { return P.getBoolean("nextSkip", false); }
 
     static void resetAll() {
         try { P.clear(); } catch (BackingStoreException ignored) {}

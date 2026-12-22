@@ -26,6 +26,8 @@ final class Settings {
     static final String[] TONES = {"Normal", "Sépia", "Cinza", "Luz amarelada (menos azul)"};
     static final String[] LONG_PRESS = {"Nada", "Salvar a página", "Abrir/fechar o menu"};
 
+    static final String[] NEXT_EDITION = {"Abrir automaticamente", "Perguntar antes", "Não abrir"};
+
     final SharedPreferences p;
 
     Settings(Context c) {
@@ -54,6 +56,10 @@ final class Settings {
     /** 0 = nada, 1 = salvar página, 2 = abrir/fechar o menu. */
     int longPress() { return idx("longpress", 0, LONG_PRESS.length); }
     boolean haptic() { return p.getBoolean("haptic", false); }
+
+    /** Ao tentar avançar na última página: 0 = abrir a próxima edição, 1 = perguntar, 2 = nada. */
+    int nextEdition() { return idx("nextEd", 0, NEXT_EDITION.length); }
+    boolean nextSkipRead() { return p.getBoolean("nextSkip", false); }
 
     // --- zoom
     boolean doubleTapZoom() { return p.getBoolean("dbltap", false); }

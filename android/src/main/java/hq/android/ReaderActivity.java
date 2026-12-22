@@ -52,6 +52,7 @@ import java.util.Collections;
 import java.util.List;
 
 import hq.core.Comic;
+import hq.core.Library;
 import hq.core.PageCache;
 import hq.core.Spreads;
 
@@ -81,6 +82,8 @@ public class ReaderActivity extends AppCompatActivity {
     private SeekBar seek;
     private Button starBtn, twoBtn, rtlBtn;
     private boolean uiVisible;
+    private boolean navigatingNext;
+    private boolean endHintShown;
     /** Rotação manual por página (só nesta leitura). */
     private final SparseIntArray rot = new SparseIntArray();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -345,10 +348,56 @@ public class ReaderActivity extends AppCompatActivity {
     /** +1 = próxima (ordem de leitura), -1 = anterior. */
     private void turn(int delta) {
         int t = pager.getCurrentItem() + delta;
+        if (delta > 0 && t >= spreads.size()) { // tentou avançar depois da última página
+            onEndReached();
+            return;
+        }
         if (t >= 0 && t < spreads.size()) {
             if (cfg.haptic()) root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             pager.setCurrentItem(t, true);
         }
+    }
+
+    /** A próxima edição da coleção (ou null), conforme as configurações. */
+    private Comic findNextEdition() {
+        return Library.nextInCollection(HqApp.library.all(), comic, cfg.nextSkipRead(), c -> c.file().isFile());
+    }
+
+    /** Passou da última página: abre a próxima edição (direto ou perguntando), se houver. */
+    private void onEndReached() {
+        if (navigatingNext || cfg.nextEdition() == 2) return;
+        final Comic next = findNextEdition();
+        if (next == null) return;
+        if (cfg.nextEdition() == 1) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Abrir a próxima edição?")
+                    .setMessage(next.title)
+                    .setPositiveButton("Abrir", (d, w) -> openNextEdition(next))
+                    .setNegativeButton("Ficar aqui", null)
+                    .show();
+        } else {
+            openNextEdition(next);
+        }
+    }
+
+    private void openNextEdition(Comic next) {
+        if (navigatingNext) return;
+        navigatingNext = true;
+        comic.read = true;
+        HqApp.IO.submit(() -> HqApp.library.save());
+        Intent i = new Intent(this, ReaderActivity.class);
+        i.putExtra(EXTRA_ID, next.id);
+        startActivity(i);
+        finish(); // voltar leva para a biblioteca, não para a edição anterior
+    }
+
+    /** Na última tela, avisa uma vez que dá para abrir a próxima edição. */
+    private void showEndHint() {
+        if (endHintShown || cfg.nextEdition() == 2) return;
+        endHintShown = true;
+        Comic next = findNextEdition();
+        Toast.makeText(this, next != null ? "Fim. Avance de novo para abrir: " + next.title : "Fim da coleção",
+                Toast.LENGTH_LONG).show();
     }
 
     /** Toque longo (parado) numa página, conforme as configurações. */
@@ -442,6 +491,7 @@ public class ReaderActivity extends AppCompatActivity {
         pageText.setText(t + " / " + pages.size());
         seek.setProgress(sp[0]);
         starBtn.setText(isBookmarked(sp) ? "★ Salva" : "☆ Salvar página");
+        if (pos == spreads.size() - 1 && pos > 0) showEndHint();
     }
 
     // -------------------------------------------------------------- marcadores

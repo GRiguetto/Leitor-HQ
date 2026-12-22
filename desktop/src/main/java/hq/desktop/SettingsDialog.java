@@ -36,6 +36,8 @@ final class SettingsDialog {
 
         section(g, row, "Leitura");
         check(g, row, "Capa sozinha no modo duas páginas", "coverAlone", true);
+        choice(g, row, "Ao avançar na última página", "nextEd", Cfg.NEXT_EDITION, 0);
+        check(g, row, "Pular as edições já lidas ao abrir a próxima", "nextSkip", false);
         check(g, row, "Esconder as barras ao entrar em tela cheia", "fsBars", true);
 
         section(g, row, "Memória e qualidade");
