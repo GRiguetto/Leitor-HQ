@@ -38,7 +38,25 @@ final class Cfg {
     static int nextEdition() { return idx("nextEd", 0, NEXT_EDITION.length); }
     static boolean nextSkipRead() { return P.getBoolean("nextSkip", false); }
 
+    /** Usar série e número do ComicInfo.xml como título e coleção (só do que o usuário não mudou). */
+    static boolean useComicInfo() { return P.getBoolean("comicInfo", true); }
+
+    /** Pasta compartilhada para sincronizar o progresso com outros aparelhos ("" = desligado). */
+    static String syncDir() { return P.get("syncDir", ""); }
+
+    /** Identifica este aparelho nos arquivos de sincronização. Fica igual mesmo ao restaurar os padrões. */
+    static String deviceId() {
+        String id = P.get("deviceId", "");
+        if (id.isEmpty()) {
+            id = "notebook-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+            P.put("deviceId", id);
+        }
+        return id;
+    }
+
     static void resetAll() {
+        String id = deviceId();
         try { P.clear(); } catch (BackingStoreException ignored) {}
+        P.put("deviceId", id);
     }
 }

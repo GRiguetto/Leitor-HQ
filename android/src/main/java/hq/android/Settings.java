@@ -80,6 +80,19 @@ final class Settings {
     int tone() { return idx("tone", 0, TONES.length); }
 
     // --- biblioteca
+    /** Usar série e número do ComicInfo.xml como título e coleção (só do que o usuário não mudou). */
+    boolean comicInfo() { return p.getBoolean("comicInfo", true); }
+    /** Pasta compartilhada para sincronizar o progresso com outros aparelhos ("" = desligado). */
+    String syncDir() { return p.getString("syncDir", ""); }
+    /** Identifica este aparelho nos arquivos de sincronização. Fica igual mesmo ao restaurar os padrões. */
+    String deviceId() {
+        String id = p.getString("deviceId", "");
+        if (id.isEmpty()) {
+            id = "celular-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+            p.edit().putString("deviceId", id).apply();
+        }
+        return id;
+    }
     /** 0 = automático (pela largura da tela). */
     int columns() { return COLUMN_VALUE[idx("cols", 0, COLUMNS.length)]; }
 
@@ -97,5 +110,8 @@ final class Settings {
                 + "|" + longPress() + "|" + haptic() + "|" + tone() + "|" + brightness();
     }
 
-    void resetAll() { p.edit().clear().apply(); }
+    void resetAll() {
+        String id = deviceId();
+        p.edit().clear().putString("deviceId", id).apply();
+    }
 }

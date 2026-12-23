@@ -26,6 +26,25 @@ final class SettingsDialog {
         g.setPadding(new Insets(14));
         int[] row = {0};
 
+        section(g, row, "Biblioteca");
+        check(g, row, "Usar o ComicInfo.xml (série e número) como título e coleção dos quadrinhos novos", "comicInfo", true);
+        Label syncPath = new Label(syncText());
+        syncPath.setMaxWidth(380);
+        Button pick = new Button("Escolher…");
+        pick.setOnAction(e -> {
+            javafx.stage.DirectoryChooser ch = new javafx.stage.DirectoryChooser();
+            ch.setTitle("Pasta de sincronização (a mesma nos dois aparelhos)");
+            File dir = ch.showDialog(d.getDialogPane().getScene().getWindow());
+            if (dir != null) { Cfg.P.put("syncDir", dir.getAbsolutePath()); syncPath.setText(syncText()); }
+        });
+        Button off = new Button("Desativar");
+        off.setOnAction(e -> { Cfg.P.remove("syncDir"); syncPath.setText(syncText()); });
+        g.add(new Label("Pasta de sincronização"), 0, row[0]);
+        g.add(new javafx.scene.layout.HBox(8, syncPath, pick, off), 1, row[0]++);
+        Label syncNote = new Label("Aponte para uma pasta que o Syncthing, o Drive ou o Nextcloud sincronizam com o celular.");
+        syncNote.setStyle("-fx-text-fill: #9a9ba3;");
+        g.add(syncNote, 0, row[0]++, 2, 1);
+
         section(g, row, "Virar páginas");
         check(g, row, "Roda do mouse vira a página (com o zoom em 100%)", "wheel", true);
         check(g, row, "Clique nas laterais vira a página (com o zoom em 100%)", "click", true);
@@ -73,6 +92,11 @@ final class SettingsDialog {
 
         d.getDialogPane().setContent(g);
         d.showAndWait();
+    }
+
+    private static String syncText() {
+        String s = Cfg.syncDir();
+        return s.isEmpty() ? "Desativada" : s;
     }
 
     private static String cacheText() {

@@ -30,6 +30,11 @@ public class Comic {
     public long size;
     /** Tempo total de leitura, em segundos (só enquanto o leitor está aberto). */
     public long readSeconds;
+    /** Dados do ComicInfo.xml (se o arquivo tiver). */
+    public String series, number, writer;
+    public int year;
+    /** Já tentamos ler o ComicInfo.xml deste quadrinho. */
+    public boolean metaChecked;
     public List<Integer> bookmarks = new ArrayList<>();
 
     public File file() { return new File(path); }

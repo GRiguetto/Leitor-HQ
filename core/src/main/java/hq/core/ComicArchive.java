@@ -23,6 +23,7 @@ public final class ComicArchive {
     public static final class Info {
         public int pageCount;
         public byte[] cover; // bytes da primeira página (ou null)
+        public ComicInfo meta; // dados do ComicInfo.xml (ou null)
     }
 
     private ComicArchive() {}
@@ -56,11 +57,33 @@ public final class ComicArchive {
         /** Nomes das imagens, na ordem em que estão dentro do arquivo. */
         List<String> imageNames();
         void copy(int index, OutputStream out) throws IOException;
+        /** Bytes do ComicInfo.xml, ou null se não houver. */
+        byte[] comicInfo() throws IOException;
     }
 
     private static Source open(File f) throws IOException {
         if (looksLikeRar(f)) return new RarSource(f);
         return new ZipSource(f);
+    }
+
+    private static final int MAX_INFO_BYTES = 1 << 20; // 1 MB: ComicInfo.xml é pequeno
+
+    private static boolean isComicInfo(String name) {
+        String base = name.replace('\\', '/');
+        base = base.substring(base.lastIndexOf('/') + 1);
+        return base.equalsIgnoreCase("ComicInfo.xml");
+    }
+
+    /** Saída que recusa passar do limite (evita XML gigante). */
+    private static final class LimitedOut extends ByteArrayOutputStream {
+        @Override public synchronized void write(byte[] b, int off, int len) {
+            if (size() + len > MAX_INFO_BYTES) throw new IllegalStateException("ComicInfo.xml grande demais");
+            super.write(b, off, len);
+        }
+        @Override public synchronized void write(int b) {
+            if (size() + 1 > MAX_INFO_BYTES) throw new IllegalStateException("ComicInfo.xml grande demais");
+            super.write(b);
+        }
     }
 
     private static boolean skip(String name) {
@@ -73,6 +96,7 @@ public final class ComicArchive {
         private final ZipFile zip;
         private final List<ZipEntry> entries = new ArrayList<>();
         private final List<String> names = new ArrayList<>();
+        private ZipEntry infoEntry;
 
         ZipSource(File f) throws IOException {
             ZipFile z;
@@ -85,6 +109,7 @@ public final class ComicArchive {
             zip = z;
             for (Enumeration<? extends ZipEntry> en = zip.entries(); en.hasMoreElements(); ) {
                 ZipEntry e = en.nextElement();
+                if (!e.isDirectory() && infoEntry == null && isComicInfo(e.getName())) infoEntry = e;
                 if (e.isDirectory() || skip(e.getName())) continue;
                 entries.add(e);
                 names.add(e.getName());
@@ -101,6 +126,19 @@ public final class ComicArchive {
             }
         }
 
+        @Override public byte[] comicInfo() throws IOException {
+            if (infoEntry == null) return null;
+            LimitedOut out = new LimitedOut();
+            try (InputStream in = zip.getInputStream(infoEntry)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } catch (IllegalStateException tooBig) {
+                return null;
+            }
+            return out.toByteArray();
+        }
+
         @Override public void close() throws IOException { zip.close(); }
     }
 
@@ -108,6 +146,7 @@ public final class ComicArchive {
         private final Archive rar;
         private final List<FileHeader> headers = new ArrayList<>();
         private final List<String> names = new ArrayList<>();
+        private FileHeader infoHeader;
 
         RarSource(File f) throws IOException {
             try {
@@ -118,6 +157,7 @@ public final class ComicArchive {
             for (FileHeader h : rar.getFileHeaders()) {
                 if (h.isDirectory()) continue;
                 String name = h.getFileName();
+                if (name != null && infoHeader == null && isComicInfo(name)) infoHeader = h;
                 if (name == null || skip(name)) continue;
                 headers.add(h);
                 names.add(name);
@@ -131,6 +171,17 @@ public final class ComicArchive {
                 rar.extractFile(headers.get(index), out);
             } catch (RarException e) {
                 throw new IOException("Erro ao descompactar página: " + e.getMessage(), e);
+            }
+        }
+
+        @Override public byte[] comicInfo() {
+            if (infoHeader == null) return null;
+            try {
+                LimitedOut out = new LimitedOut();
+                rar.extractFile(infoHeader, out);
+                return out.toByteArray();
+            } catch (Exception | LinkageError e) {
+                return null;   // RAR "sólido" fora de ordem ou arquivo grande: segue sem metadados
             }
         }
 
@@ -162,7 +213,17 @@ public final class ComicArchive {
                     info.cover = null; // sem capa, mas o quadrinho continua válido
                 }
             }
+            try { info.meta = ComicInfo.parse(s.comicInfo()); } catch (IOException | RuntimeException ignored) {}
             return info;
+        }
+    }
+
+    /** Lê só o ComicInfo.xml (rápido). Devolve null se não houver ou der erro. */
+    public static ComicInfo readMetadata(File f) {
+        try (Source s = open(f)) {
+            return ComicInfo.parse(s.comicInfo());
+        } catch (IOException | RuntimeException e) {
+            return null;
         }
     }
 

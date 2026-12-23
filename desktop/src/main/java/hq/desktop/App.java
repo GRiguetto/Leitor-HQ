@@ -101,6 +101,7 @@ public final class App extends Application {
         scene.setRoot(libraryView);
         stage.setTitle("Leitor HQ");
         libraryView.refreshKeepScroll();
+        libraryView.syncAsync(false);   // acabou de ler: publica o progresso na pasta compartilhada
     }
 
     void open(Comic c) {

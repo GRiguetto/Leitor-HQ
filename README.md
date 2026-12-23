@@ -26,6 +26,8 @@ Ele varre o aparelho atrás dos seus quadrinhos, monta uma biblioteca com capas 
 | Achar duplicados | botão **Mais** | menu ⋮ |
 | Estatísticas de leitura | botão **Mais** | menu ⋮ |
 | Arquivo movido ou renomeado | reconhecido ao reescanear (mantém o progresso) | idem |
+| Dados do `ComicInfo.xml` (série, número, ano, autor) | ✅ | ✅ |
+| Sincronizar o progresso entre aparelhos | por pasta compartilhada | por pasta compartilhada |
 | Configurações | janela de **Configurações** (cliques, zoom, qualidade, cache) | tela de **Configurações** (toques, zoom, tela, memória) |
 | Lido / não lido | automático na última página, ou manual | automático na última página, ou manual |
 | Continuar de onde parou | sim | sim |
@@ -263,6 +265,27 @@ adb install -r android/build/outputs/apk/debug/android-debug.apk
 - **Android:** **toque longo** num quadrinho começa a seleção; depois toque nos outros para marcar ou desmarcar. O menu ⋮ mostra as ações (lidos, não lidos, favoritos, ler depois, coleção, remover, selecionar tudo). O botão **voltar** sai da seleção.
 - “Remover” tira da biblioteca; os arquivos continuam no aparelho.
 
+**ComicInfo.xml (série e número)**
+
+Muitos quadrinhos trazem dentro do arquivo um `ComicInfo.xml` com série, número, ano e autor. Ao indexar, o app lê esse arquivo e:
+
+- guarda série, número, ano e autor (no notebook aparecem na dica que surge ao parar o mouse sobre a capa);
+- se **Usar o ComicInfo.xml** estiver ligado (padrão), usa série e número como título (`Batman 07`) e a série como coleção, para as edições ficarem juntas e em ordem;
+- **nunca troca** um título ou uma coleção que você mesmo mudou.
+
+Quadrinhos que já estavam na biblioteca também são lidos uma vez, em segundo plano. Para reaplicar sem reabrir os arquivos (por exemplo, depois de ligar a opção), use **Mais → Organizar pelo ComicInfo.xml** no notebook ou o item de mesmo nome no menu ⋮ do Android.
+
+**Sincronizar o progresso entre notebook e celular**
+
+O app não precisa de servidor: ele troca um pequeno arquivo `leitor-hq-<aparelho>.json` por uma **pasta compartilhada** que outro programa mantém igual nos dois aparelhos (Syncthing, Google Drive, Nextcloud…).
+
+1. Crie a pasta e sincronize-a entre os aparelhos com o programa que você usa. Exemplo com Syncthing: `~/Sync/LeitorHQ` no notebook e `/storage/emulated/0/Sync/LeitorHQ` no celular.
+2. **Notebook:** Configurações → Biblioteca → **Pasta de sincronização** → Escolher…
+3. **Android:** Configurações → Biblioteca → **Pasta de sincronização** → digite o caminho.
+4. Pronto. O app sincroniza ao abrir, ao voltar da leitura (no máximo uma vez por minuto no Android) e quando você pede em **Sincronizar agora**.
+
+Como funciona: cada aparelho grava o seu arquivo e lê os dos outros. O progresso mais recente vence; marcadores, favoritos, “ler depois” e “lido” são somados. Os quadrinhos são reconhecidos pelo **título e número de páginas** (os caminhos são diferentes em cada aparelho), então use o mesmo título nos dois, e o quadrinho precisa existir nos dois aparelhos. Limites: desfazer algo (tirar dos favoritos, marcar como não lido) não é espalhado para o outro aparelho, e o tempo de leitura mostrado fica com o maior dos aparelhos, não a soma.
+
 **Duplicados, estatísticas e arquivos movidos**
 
 - **Achar duplicados:** botão **Mais** (notebook) ou menu ⋮ (Android). Lista os arquivos com o mesmo tamanho e o mesmo número de páginas e oferece **Remover as cópias extras**. Fica a cópia lida mais recentemente, o progresso e os favoritos das outras são juntados a ela, e nenhum arquivo é apagado.
@@ -330,6 +353,8 @@ Tudo é salvo na hora. Para abrir: menu ⋮ da biblioteca → **Configurações*
 | Seção | Opção | O que faz |
 |---|---|---|
 | Biblioteca | Colunas na grade de capas | Automático, 2, 3, 4 ou 5 colunas. |
+| | Usar o ComicInfo.xml | Liga/desliga o uso de série e número como título e coleção. |
+| | Pasta de sincronização | Caminho da pasta compartilhada com o notebook (ou desativada). |
 | Virar páginas | Virar deslizando o dedo | Desligado por padrão. Ligado, deslizar também vira a página (pode atrapalhar o zoom). |
 | | Largura das zonas de toque | Estreita 25%, Média 33% ou Larga 45% de cada lado. |
 | | Inverter os lados do toque | Direita volta, esquerda avança. |
@@ -372,6 +397,8 @@ Botão **Configurações** na biblioteca ou **Config.** dentro do leitor. Tudo �
 | | Clique nas laterais vira a página | Liga/desliga (com o zoom em 100%). |
 | | Largura das zonas de clique | Estreita 25%, Média 33% ou Larga 45% de cada lado. |
 | Zoom | Zoom máximo | 3x, 4x, 5x (padrão) ou 8x. |
+| Biblioteca | Usar o ComicInfo.xml | Liga/desliga o uso de série e número como título e coleção. |
+| | Pasta de sincronização | Escolher… / Desativar. |
 | Leitura | Capa sozinha no modo duas páginas | Liga/desliga. |
 | | Ao avançar na última página | Abrir a próxima edição automaticamente, perguntar antes ou não abrir. |
 | | Pular as edições já lidas | Ao abrir a próxima, passa direto pelas já lidas. |
@@ -484,8 +511,8 @@ Maior ganho no dia a dia com menos esforço:
 
 ### Biblioteca e organização
 
-- [ ] 🟡 **Ler o `ComicInfo.xml`** dos arquivos (série, número, ano, autor, sinopse) e usar para organizar
-- [ ] 🟡 **Agrupar por série** e ordenar por número da edição
+- [x] 🟡 **Ler o `ComicInfo.xml`** dos arquivos (série, número, ano, autor) e usar para organizar (a sinopse ainda não)
+- [x] 🟡 **Agrupar por série** e ordenar por número da edição (a série vira a coleção e o número entra no título)
 - [x] 🟢 **Renomear o título** e **trocar a capa** (usando a página que está na tela como capa)
 - [ ] 🟡 **Tags** personalizadas e **nota por estrelas**
 - [x] 🟢 **Lista "Ler depois"**
@@ -508,7 +535,7 @@ Maior ganho no dia a dia com menos esforço:
 ### Sincronização e backup
 
 - [x] 🟢 **Exportar e importar a biblioteca** (progresso, marcadores, favoritos) em um arquivo
-- [ ] 🟡 **Sincronizar o progresso entre notebook e celular** por pasta compartilhada (Syncthing, Drive, Nextcloud)
+- [x] 🟡 **Sincronizar o progresso entre notebook e celular** por pasta compartilhada (Syncthing, Drive, Nextcloud)
 - [x] 🟢 **Backup automático** do `library.json`
 
 ### Aparência

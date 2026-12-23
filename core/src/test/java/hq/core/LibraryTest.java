@@ -271,6 +271,51 @@ class LibraryTest {
     }
 
     @Test
+    void sincronizaProgressoEntreDoisAparelhosPorPastaCompartilhada() throws IOException {
+        File shared = new File(tmp, "sync");
+        // mesmo quadrinho nos dois aparelhos, em caminhos diferentes
+        Library notebook = new Library(new File(tmp, "n/library.json"));
+        Comic cn = comic("n1", "Batman 01", "Batman");
+        cn.pageCount = 20; cn.lastPage = 8; cn.lastOpenedAt = 100; cn.favorite = true;
+        notebook.putForTest(cn);
+        Library celular = new Library(new File(tmp, "c/library.json"));
+        Comic cc = comic("c1", "Batman 01", "Batman");
+        cc.pageCount = 20;
+        celular.putForTest(cc);
+
+        notebook.syncWithFolder(shared, "notebook");      // publica o progresso do notebook
+        Library.ImportResult r = celular.syncWithFolder(shared, "celular");
+        assertEquals(1, r.updated);
+        assertEquals(8, celular.get("c1").lastPage);
+        assertTrue(celular.get("c1").favorite);
+
+        // o celular lê mais; na próxima rodada o notebook recebe
+        celular.get("c1").lastPage = 15;
+        celular.get("c1").lastOpenedAt = 200;
+        celular.syncWithFolder(shared, "celular");
+        notebook.syncWithFolder(shared, "notebook");
+        assertEquals(15, notebook.get("n1").lastPage);
+
+        assertTrue(new File(shared, "leitor-hq-notebook.json").isFile());
+        assertTrue(new File(shared, "leitor-hq-celular.json").isFile());
+    }
+
+    @Test
+    void sincronizacaoIgnoraArquivoQuebradoENaoLeOProprioArquivo() throws IOException {
+        File shared = new File(tmp, "sync");
+        shared.mkdirs();
+        Files.write(new File(shared, "leitor-hq-outro.json").toPath(), "{ ainda copiando".getBytes("UTF-8"));
+        Library lib = newLib();
+        Comic c = comic("a", "A", "X");
+        c.pageCount = 5;
+        lib.putForTest(c);
+        Library.ImportResult r = lib.syncWithFolder(shared, "meu id/estranho!");   // id é limpo para virar nome de arquivo
+        assertEquals(0, r.updated);
+        assertTrue(new File(shared, "leitor-hq-meuidestranho.json").isFile());
+        lib.syncWithFolder(shared, "meu id/estranho!");   // segunda vez: ainda não lê o próprio arquivo
+    }
+
+    @Test
     void backupAutomaticoEUmPorDia() throws IOException {
         Library lib = newLib();
         lib.save();   // cria o arquivo

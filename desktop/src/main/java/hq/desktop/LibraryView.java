@@ -93,7 +93,18 @@ final class LibraryView extends BorderPane {
         dups.setOnAction(e -> findDuplicates());
         MenuItem stats = new MenuItem("Estatísticas de leitura…");
         stats.setOnAction(e -> info("Estatísticas de leitura", ReadingStats.of(lib.all()).toText()));
-        backup.getItems().addAll(exp, imp, auto, new SeparatorMenuItem(), dups, stats);
+        MenuItem syncItem = new MenuItem("Sincronizar agora");
+        syncItem.setOnAction(e -> syncAsync(true));
+        MenuItem organize = new MenuItem("Organizar pelo ComicInfo.xml");
+        organize.setOnAction(e -> {
+            int n = lib.organizeFromMetadata();
+            refreshKeepScroll();
+            info("Organizar pelo ComicInfo.xml", n > 0
+                    ? n + " quadrinho(s) renomeado(s) ou movido(s) de coleção, usando série e número."
+                    : "Nada a mudar: títulos e coleções que você personalizou não são alterados.");
+        });
+        backup.getItems().addAll(exp, imp, auto, new SeparatorMenuItem(), syncItem, organize,
+                new SeparatorMenuItem(), dups, stats);
 
         search.textProperty().addListener((o, a, b) -> refresh());
         filterBox.valueProperty().addListener((o, a, b) -> { if (!updatingBoxes) refresh(); });
@@ -173,6 +184,38 @@ final class LibraryView extends BorderPane {
     void start() {
         refresh();
         indexPending();
+        syncAsync(false);
+    }
+
+    private volatile boolean syncing;
+
+    /** Sincroniza o progresso com a pasta compartilhada (se estiver configurada). */
+    void syncAsync(boolean manual) {
+        String dir = Cfg.syncDir();
+        if (dir.isEmpty()) {
+            if (manual) info("Sincronização", "Escolha a pasta de sincronização em Configurações → Biblioteca.");
+            return;
+        }
+        if (syncing) return;
+        syncing = true;
+        Thread t = new Thread(() -> {
+            try {
+                Library.ImportResult r = lib.syncWithFolder(new File(dir), Cfg.deviceId());
+                Platform.runLater(() -> {
+                    syncing = false;
+                    if (r.updated > 0 || r.added > 0) refreshKeepScroll();
+                    if (manual || r.updated > 0) setExtra("Sincronizado: " + r.updated + " quadrinho(s) com progresso atualizado");
+                });
+            } catch (Exception e) {
+                Platform.runLater(() -> {
+                    syncing = false;
+                    if (manual) new Alert(Alert.AlertType.ERROR, "Não consegui sincronizar:\n" + e.getMessage()).showAndWait();
+                    else setExtra("Falha ao sincronizar (confira a pasta)");
+                });
+            }
+        }, "sync");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ------------------------------------------------------------- lista/cards
@@ -336,7 +379,9 @@ final class LibraryView extends BorderPane {
                 else app.open(c);
             });
             setOnContextMenuRequested(e -> { menu().show(this, e.getScreenX(), e.getScreenY()); e.consume(); });
-            Tooltip.install(this, new Tooltip(c.title + "\n" + c.path));
+            String meta = c.series == null ? "" : "\n" + c.series + (c.number != null ? " #" + c.number : "")
+                    + (c.year > 0 ? " (" + c.year + ")" : "") + (c.writer != null ? " — " + c.writer : "");
+            Tooltip.install(this, new Tooltip(c.title + meta + "\n" + c.path));
         }
 
         void setSelected(boolean on) {
@@ -672,20 +717,25 @@ final class LibraryView extends BorderPane {
     /** Conta páginas e gera capas em segundo plano. */
     private void indexPending() {
         List<Comic> todo = new ArrayList<>();
-        for (Comic c : lib.all()) if (c.pageCount == 0) todo.add(c);
+        for (Comic c : lib.all()) if (c.pageCount == 0 || (c.pageCount > 0 && !c.metaChecked)) todo.add(c);
         if (todo.isEmpty()) return;
         final int total = todo.size();
         indexPool.submit(() -> {
             int done = 0;
             for (Comic c : todo) {
                 done++;
-                if (c.pageCount != 0) continue;
+                if (c.pageCount != 0 && c.metaChecked) continue;
                 try {
-                    ComicArchive.Info info = ComicArchive.inspect(c.file());
-                    c.pageCount = info.pageCount > 0 ? info.pageCount : -1;
-                    if (info.cover != null && Covers.save(c, info.cover)) c.hasCover = true;
+                    if (c.pageCount == 0) {
+                        ComicArchive.Info info = ComicArchive.inspect(c.file());
+                        c.pageCount = info.pageCount > 0 ? info.pageCount : -1;
+                        if (info.cover != null && Covers.save(c, info.cover)) c.hasCover = true;
+                        lib.applyMetadata(c, info.meta, Cfg.useComicInfo());
+                    } else {   // já indexado antes de existir a leitura do ComicInfo.xml
+                        lib.applyMetadata(c, ComicArchive.readMetadata(c.file()), Cfg.useComicInfo());
+                    }
                 } catch (Exception | OutOfMemoryError e) {
-                    c.pageCount = -1;
+                    if (c.pageCount == 0) c.pageCount = -1; else c.metaChecked = true;
                 }
                 final int d = done;
                 Platform.runLater(() -> {
@@ -698,7 +748,7 @@ final class LibraryView extends BorderPane {
                 if (done % 20 == 0) lib.save();
             }
             lib.save();
-            Platform.runLater(() -> setExtra(""));
+            Platform.runLater(() -> { setExtra(""); refreshKeepScroll(); }); // títulos e coleções podem ter mudado
         });
     }
 }

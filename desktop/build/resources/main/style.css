@@ -25,3 +25,6 @@
 .text-field { -fx-prompt-text-fill: #8a8b93; }
 .later { -fx-background-color: #7c4dff; -fx-text-fill: white; -fx-background-radius: 8; -fx-padding: 1 6 1 6; -fx-font-size: 10px; -fx-font-weight: bold; }
 .section-title { -fx-text-fill: #ececf1; -fx-font-size: 15px; -fx-font-weight: bold; }
+.sel-bar { -fx-background-color: #2b2c31; -fx-padding: 8 18 8 18; }
+.sel-overlay { -fx-background-color: rgba(229,160,13,0.28); -fx-background-radius: 6; }
+.card.selected .cover { -fx-border-color: #e5a00d; -fx-border-width: 3; -fx-border-radius: 6; }

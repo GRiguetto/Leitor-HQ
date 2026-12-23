@@ -122,6 +122,80 @@ public final class Library {
     }
 
 
+    /**
+     * Guarda os dados do ComicInfo.xml no quadrinho e, se pedido, usa série e número como título e a série como coleção.
+     * Título e coleção que o usuário mudou na mão nunca são trocados.
+     */
+    public synchronized void applyMetadata(Comic c, ComicInfo m, boolean organize) {
+        c.metaChecked = true;
+        if (m == null) return;
+        c.series = m.series;
+        c.number = m.number;
+        c.year = m.year;
+        c.writer = m.writer;
+        if (!organize || m.series == null) return;
+        String title = m.displayTitle();
+        if (title != null && Objects.equals(c.title, prettyTitle(new File(c.path).getName()))) c.title = title;
+        if (Objects.equals(c.collection, parentName(c.path))) c.collection = m.series;
+    }
+
+    /** Quadrinhos ainda sem leitura do ComicInfo.xml (já indexados, não ilegíveis). */
+    public synchronized List<Comic> needMetadata() {
+        List<Comic> out = new ArrayList<>();
+        for (Comic c : byId.values()) if (c.pageCount > 0 && !c.metaChecked) out.add(c);
+        return out;
+    }
+
+    /** Reaplica os dados do ComicInfo já guardados (sem reabrir arquivos). @return quantos mudaram de título ou coleção. */
+    public synchronized int organizeFromMetadata() {
+        int changed = 0;
+        for (Comic c : byId.values()) {
+            if (c.series == null) continue;
+            String t = c.title, col = c.collection;
+            ComicInfo m = new ComicInfo();
+            m.series = c.series;
+            m.number = c.number;
+            applyMetadata(c, m, true);
+            if (!Objects.equals(t, c.title) || !Objects.equals(col, c.collection)) changed++;
+        }
+        if (changed > 0) save();
+        return changed;
+    }
+
+    // --------------------------------------------------------- sincronização
+
+    private static String safeId(String deviceId) {
+        String s = deviceId == null ? "" : deviceId.replaceAll("[^A-Za-z0-9-]", "");
+        return s.isEmpty() ? "aparelho" : s;
+    }
+
+    /**
+     * Sincroniza o progresso com uma pasta compartilhada (Syncthing, Google Drive, Nextcloud…): lê os arquivos
+     * dos outros aparelhos, junta com a biblioteca daqui e grava o arquivo deste aparelho.
+     * Arquivo ainda sendo copiado ou inválido é ignorado (entra na próxima).
+     */
+    public ImportResult syncWithFolder(File dir, String deviceId) throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Não consegui criar a pasta " + dir);
+        String mine = "leitor-hq-" + safeId(deviceId) + ".json";
+        ImportResult total = new ImportResult();
+        File[] others = dir.listFiles((d, n) -> n.startsWith("leitor-hq-") && n.endsWith(".json") && !n.equals(mine));
+        if (others != null) {
+            Arrays.sort(others, Comparator.comparing(File::getName));
+            for (File f : others) {
+                try {
+                    ImportResult r = importFrom(f);
+                    total.updated += r.updated;
+                    total.added += r.added;
+                    total.skipped += r.skipped;
+                } catch (IOException ignored) {
+                    // arquivo incompleto ou inválido: tenta de novo na próxima sincronização
+                }
+            }
+        }
+        exportTo(new File(dir, mine));
+        return total;
+    }
+
     private int lastMoved;
 
     /** Quantos quadrinhos movidos ou renomeados a última varredura reconheceu (e cujo progresso foi mantido). */

@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.LruCache;
 import android.view.Gravity;
@@ -192,6 +193,41 @@ public class MainActivity extends AppCompatActivity {
         grid.setSpanCount(span);
         thumbs.evictAll(); // capas podem ter mudado
         refresh();         // atualiza progresso/lido ao voltar do leitor ou das configurações
+        syncNow(false);    // publica o progresso e busca o de outros aparelhos (no máximo 1 vez por minuto)
+    }
+
+    private long lastSync;
+
+    /** Sincroniza o progresso com a pasta compartilhada (se estiver configurada nas configurações). */
+    private void syncNow(final boolean manual) {
+        final hq.android.Settings cfg = new hq.android.Settings(this);
+        final String dir = cfg.syncDir();
+        if (dir.isEmpty()) {
+            if (manual) Toast.makeText(this, "Escolha a pasta de sincronização em Configurações → Biblioteca",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!hasAccess()) {
+            if (manual) requestAccess(() -> syncNow(true));
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (!manual && lastSync != 0 && now - lastSync < 60_000) return;
+        lastSync = now;
+        HqApp.IO.submit(() -> {
+            try {
+                final Library.ImportResult r = HqApp.library.syncWithFolder(new File(dir), cfg.deviceId());
+                runOnUiThread(() -> {
+                    if (r.updated > 0 || r.added > 0) refresh();
+                    if (manual || r.updated > 0) Toast.makeText(this,
+                            "Sincronizado: " + r.updated + " quadrinho(s) com progresso atualizado",
+                            Toast.LENGTH_SHORT).show();
+                });
+            } catch (Exception e) {
+                if (manual) runOnUiThread(() -> Toast.makeText(this,
+                        "Não consegui sincronizar: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        });
     }
 
     // -------------------------------------------------------------------- menu
@@ -209,7 +245,8 @@ public class MainActivity extends AppCompatActivity {
         });
         s.setActionView(sv);
         String[] names = {"Escanear dispositivo", "Ordenar por…", "Configurações", "Exportar biblioteca",
-                "Importar biblioteca", "Achar duplicados", "Estatísticas de leitura"};
+                "Importar biblioteca", "Achar duplicados", "Estatísticas de leitura", "Sincronizar agora",
+                "Organizar pelo ComicInfo.xml"};
         for (int i = 0; i < names.length; i++) {
             MenuItem it = menu.add(0, 2 + i, 1 + i, names[i]);
             it.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
@@ -246,6 +283,14 @@ public class MainActivity extends AppCompatActivity {
             case 6: importLibrary(); return true;
             case 7: findDuplicates(); return true;
             case 8: showStats(); return true;
+            case 9: syncNow(true); return true;
+            case 10: {
+                int n = HqApp.library.organizeFromMetadata();
+                refresh();
+                Toast.makeText(this, n > 0 ? n + " quadrinho(s) reorganizado(s) pelo ComicInfo.xml"
+                        : "Nada a mudar: o que você personalizou não é alterado", Toast.LENGTH_LONG).show();
+                return true;
+            }
             case 21: bulk(c -> c.markRead(true)); return true;
             case 22: bulk(c -> c.markRead(false)); return true;
             case 23: {
@@ -677,23 +722,29 @@ public class MainActivity extends AppCompatActivity {
     /** Conta páginas e gera capas em segundo plano. */
     private void indexPending() {
         final List<Comic> todo = new ArrayList<>();
-        for (Comic c : HqApp.library.all()) if (c.pageCount == 0) todo.add(c);
+        for (Comic c : HqApp.library.all()) if (c.pageCount == 0 || (c.pageCount > 0 && !c.metaChecked)) todo.add(c);
         if (todo.isEmpty()) return;
+        final boolean organize = new hq.android.Settings(this).comicInfo();
         final int total = todo.size();
         busy.setVisibility(View.VISIBLE);
         HqApp.INDEX.submit(() -> {
             int done = 0;
             for (Comic c : todo) {
                 done++;
-                if (c.pageCount != 0) continue;
+                if (c.pageCount != 0 && c.metaChecked) continue;
                 try {
-                    ComicArchive.Info info = ComicArchive.inspect(c.file());
-                    c.pageCount = info.pageCount > 0 ? info.pageCount : -1;
-                    if (info.cover != null && Img.saveThumb(info.cover, new File(HqApp.coversDir, c.id + ".jpg"))) {
-                        c.hasCover = true;
+                    if (c.pageCount == 0) {
+                        ComicArchive.Info info = ComicArchive.inspect(c.file());
+                        c.pageCount = info.pageCount > 0 ? info.pageCount : -1;
+                        if (info.cover != null && Img.saveThumb(info.cover, new File(HqApp.coversDir, c.id + ".jpg"))) {
+                            c.hasCover = true;
+                        }
+                        HqApp.library.applyMetadata(c, info.meta, organize);
+                    } else {   // já indexado antes de existir a leitura do ComicInfo.xml
+                        HqApp.library.applyMetadata(c, ComicArchive.readMetadata(c.file()), organize);
                     }
                 } catch (Throwable e) {
-                    c.pageCount = -1;
+                    if (c.pageCount == 0) c.pageCount = -1; else c.metaChecked = true;
                 }
                 if (done % 10 == 0) {
                     final int d = done;

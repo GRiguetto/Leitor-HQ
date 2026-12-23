@@ -27,6 +27,7 @@ public class SettingsActivity extends AppCompatActivity {
     private Settings s;
     private LinearLayout list;
     private TextView cacheSub;
+    private TextView syncSub;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -56,6 +57,10 @@ public class SettingsActivity extends AppCompatActivity {
         header("Biblioteca");
         choice("Colunas na grade de capas", "cols", Settings.COLUMNS, 0,
                 "Automático ajusta pelo tamanho da tela. Menos colunas = capas maiores.");
+        toggle("Usar o ComicInfo.xml (série e número)",
+                "Dá título e coleção aos quadrinhos novos que tenham esses dados. Nomes que você mudou não são alterados.",
+                "comicInfo", true);
+        syncSub = action("Pasta de sincronização", syncText(), this::askSyncDir);
 
         header("Virar páginas");
         toggle("Virar deslizando o dedo",
@@ -194,6 +199,33 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     // ------------------------------------------------------------- manutenção
+
+    private String syncText() {
+        String d = s.syncDir();
+        return (d.isEmpty() ? "Desativada" : d) + "\nA mesma pasta que o Syncthing, o Drive ou o Nextcloud sincronizam com o notebook.";
+    }
+
+    private void askSyncDir() {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("/storage/emulated/0/Sync/LeitorHQ");
+        et.setText(s.syncDir());
+        et.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("Pasta de sincronização")
+                .setMessage("Digite o caminho da pasta. Ela precisa ser a mesma que é sincronizada com o notebook. "
+                        + "O app usa a permissão de arquivos (a mesma de escanear).")
+                .setView(et)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    s.p.edit().putString("syncDir", et.getText().toString().trim()).apply();
+                    syncSub.setText(syncText());
+                })
+                .setNeutralButton("Desativar", (d, w) -> {
+                    s.p.edit().remove("syncDir").apply();
+                    syncSub.setText(syncText());
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
 
     private String cacheText() {
         long bytes = PageCache.sizeOf(HqApp.pagesDir);
