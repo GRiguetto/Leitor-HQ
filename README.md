@@ -22,6 +22,10 @@ Ele varre o aparelho atrás dos seus quadrinhos, monta uma biblioteca com capas 
 | Ler depois | lista própria (filtro e selo) | lista própria (filtro e selo) |
 | Renomear / trocar a capa | menu do quadrinho + **Usar como capa** no leitor | menu do quadrinho + botão **Capa** no leitor |
 | Backup | exportar/importar + backup automático diário | exportar/importar + backup automático diário |
+| Seleção múltipla | Ctrl/Shift + clique, barra de ações | toque longo, ações no menu ⋮ |
+| Achar duplicados | botão **Mais** | menu ⋮ |
+| Estatísticas de leitura | botão **Mais** | menu ⋮ |
+| Arquivo movido ou renomeado | reconhecido ao reescanear (mantém o progresso) | idem |
 | Configurações | janela de **Configurações** (cliques, zoom, qualidade, cache) | tela de **Configurações** (toques, zoom, tela, memória) |
 | Lido / não lido | automático na última página, ou manual | automático na última página, ou manual |
 | Continuar de onde parou | sim | sim |
@@ -243,7 +247,7 @@ adb install -r android/build/outputs/apk/debug/android-debug.apk
 - **Tamanho das capas:** no notebook, caixa **Capas** (Pequenas, Médias, Grandes); no Android, **Configurações → Colunas na grade**.
 - **Indicadores na capa:** ✓ verde = lido, ★ = favorito, **DEPOIS** = está em “Ler depois”, barra no rodapé = progresso de quem está sendo lido.
 
-**Menu de cada quadrinho** (botão direito no notebook, toque longo no Android):
+**Menu de cada quadrinho** (botão direito no notebook; no Android, toque longo e depois **Mais opções…** no menu ⋮):
 
 - Marcar como lido / não lido
 - Adicionar / tirar dos favoritos
@@ -253,9 +257,21 @@ adb install -r android/build/outputs/apk/debug/android-debug.apk
 - Marcar a coleção inteira como lida (no notebook também como não lida)
 - Remover da biblioteca (**não apaga o arquivo**)
 
+**Seleção múltipla**
+
+- **Notebook:** **Ctrl + clique** marca ou desmarca um quadrinho; **Shift + clique** marca do último clicado até aquele. Depois de marcar o primeiro, um simples clique nos outros marca também. Uma barra aparece no topo com **Marcar lidos**, **Marcar não lidos**, **Favoritar**, **Ler depois**, **Coleção…**, **Remover**, **Selecionar tudo** e **Limpar seleção** (ou tecla `Esc`).
+- **Android:** **toque longo** num quadrinho começa a seleção; depois toque nos outros para marcar ou desmarcar. O menu ⋮ mostra as ações (lidos, não lidos, favoritos, ler depois, coleção, remover, selecionar tudo). O botão **voltar** sai da seleção.
+- “Remover” tira da biblioteca; os arquivos continuam no aparelho.
+
+**Duplicados, estatísticas e arquivos movidos**
+
+- **Achar duplicados:** botão **Mais** (notebook) ou menu ⋮ (Android). Lista os arquivos com o mesmo tamanho e o mesmo número de páginas e oferece **Remover as cópias extras**. Fica a cópia lida mais recentemente, o progresso e os favoritos das outras são juntados a ela, e nenhum arquivo é apagado.
+- **Estatísticas de leitura:** quadrinhos lidos, lendo e não lidos, páginas lidas, tempo de leitura (soma o tempo em que o leitor fica aberto, no máximo 3 horas por vez) e as coleções com mais quadrinhos lidos.
+- **Arquivo movido ou renomeado:** ao **Reescanear**, o app reconhece o quadrinho pelo tamanho do arquivo e leva o progresso, os marcadores e os favoritos para o novo caminho. Se houver mais de um arquivo igual e o app não puder ter certeza, ele não junta nada (você não perde nem mistura progresso).
+
 **Backup da biblioteca**
 
-- **Notebook:** botão **Backup** na barra de cima → **Exportar biblioteca…** ou **Importar biblioteca…**.
+- **Notebook:** botão **Mais** na barra de cima → **Exportar biblioteca…** ou **Importar biblioteca…**.
 - **Android:** menu ⋮ → **Exportar biblioteca** (salva em `Download/LeitorHQ-backup.json`) e **Importar biblioteca** (lê o mesmo arquivo).
 - **Automático:** uma cópia por dia (as 7 mais recentes) na pasta `backups/` ao lado do `library.json`.
 - Ao importar, o app casa os quadrinhos pelo caminho do arquivo e, se não achar, por **título + número de páginas**. Fica com o progresso mais recente e junta marcadores e favoritos. Assim dá para levar o progresso de um aparelho para o outro (copie o arquivo de backup entre eles).
@@ -379,8 +395,9 @@ Android permite mudar nas configurações).
 
 Para fazer backup da biblioteca no notebook, copie o `library.json`.
 
-> O progresso é ligado ao **caminho do arquivo**. Se você mover ou renomear um quadrinho, o app o enxerga como um
-> quadrinho novo e o progresso e os marcadores dele não acompanham.
+> O progresso é ligado ao **caminho do arquivo**. Se você mover ou renomear um quadrinho, use **Reescanear**: o app
+> reconhece o arquivo pelo tamanho e leva o progresso junto (veja *Arquivo movido ou renomeado*). Se o arquivo mudar
+> de conteúdo (por exemplo, for recompactado), ele passa a ser um quadrinho novo.
 
 ## Solução de problemas
 
@@ -444,7 +461,7 @@ Maior ganho no dia a dia com menos esforço:
 
 - [x] 🟢 **Seção "Continuar lendo"** no topo da biblioteca, com os últimos quadrinhos abertos
 - [x] 🟡 **Abrir a próxima edição** automaticamente ao terminar um quadrinho da mesma coleção
-- [ ] 🟡 **Seleção múltipla** na biblioteca (marcar vários como lidos, mudar a coleção de vários, remover vários)
+- [x] 🟡 **Seleção múltipla** na biblioteca (marcar vários como lidos, mudar a coleção de vários, remover vários)
 - [x] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** no notebook (`Abrir com → Leitor HQ`)
 - [ ] 🟡 **Abrir arquivo direto pelo gerenciador de arquivos** no Android, sem precisar escanear
 - [ ] 🟡 **Escolher pastas específicas no Android**, em vez de acesso a todos os arquivos
@@ -473,10 +490,10 @@ Maior ganho no dia a dia com menos esforço:
 - [ ] 🟡 **Tags** personalizadas e **nota por estrelas**
 - [x] 🟢 **Lista "Ler depois"**
 - [ ] 🟡 **Notas nos marcadores** (dar nome ou escrever um comentário numa página salva)
-- [ ] 🟡 **Detectar quadrinhos duplicados**
-- [ ] 🟡 **Reconhecer arquivos movidos ou renomeados** sem perder o progresso (hoje o progresso depende do caminho do arquivo)
+- [x] 🟡 **Detectar quadrinhos duplicados** (mesmo tamanho e mesmo número de páginas)
+- [x] 🟡 **Reconhecer arquivos movidos ou renomeados** sem perder o progresso (pelo tamanho do arquivo, ao reescanear)
 - [ ] 🟡 **Escaneamento automático** ao abrir o app e, no notebook, ao detectar arquivo novo na pasta
-- [ ] 🟡 **Estatísticas de leitura** (páginas lidas, quadrinhos concluídos, tempo de leitura)
+- [x] 🟡 **Estatísticas de leitura** (páginas lidas, quadrinhos concluídos, tempo de leitura)
 - [ ] 🟡 **Biblioteca oculta** protegida por PIN ou biometria
 
 ### Formatos e arquivos

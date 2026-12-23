@@ -28,6 +28,8 @@ public class Comic {
     public long addedAt;
     public long lastOpenedAt;
     public long size;
+    /** Tempo total de leitura, em segundos (só enquanto o leitor está aberto). */
+    public long readSeconds;
     public List<Integer> bookmarks = new ArrayList<>();
 
     public File file() { return new File(path); }

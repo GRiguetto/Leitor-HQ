@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -47,6 +48,7 @@ import java.util.Set;
 import hq.core.Comic;
 import hq.core.ComicArchive;
 import hq.core.Library;
+import hq.core.ReadingStats;
 
 /** Biblioteca: continuar lendo, grade de capas, busca, filtros, coleções, lido/não lido, backup. */
 public class MainActivity extends AppCompatActivity {
@@ -55,6 +57,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String BACKUP_NAME = "LeitorHQ-backup.json";
 
     private final List<Comic> shown = new ArrayList<>();
+    /** Quadrinhos selecionados (seleção múltipla). Vazio = modo normal. */
+    private final Set<String> selectedIds = new LinkedHashSet<>();
     private Library.Filter filter = Library.Filter.ALL;
     private Library.Sort sort = Library.Sort.TITLE;
     private String collection = null;
@@ -204,12 +208,32 @@ public class MainActivity extends AppCompatActivity {
             @Override public boolean onQueryTextChange(String q) { query = q == null ? "" : q; refresh(); return true; }
         });
         s.setActionView(sv);
-        String[] names = {"Escanear dispositivo", "Ordenar por…", "Configurações", "Exportar biblioteca", "Importar biblioteca"};
+        String[] names = {"Escanear dispositivo", "Ordenar por…", "Configurações", "Exportar biblioteca",
+                "Importar biblioteca", "Achar duplicados", "Estatísticas de leitura"};
         for (int i = 0; i < names.length; i++) {
             MenuItem it = menu.add(0, 2 + i, 1 + i, names[i]);
             it.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         }
+        // ações da seleção múltipla (só aparecem com quadrinhos selecionados)
+        String[] sel = {"Marcar como lidos", "Marcar como não lidos", "Favoritar / tirar favoritos",
+                "Ler depois / tirar", "Mudar coleção…", "Remover da biblioteca", "Selecionar tudo", "Mais opções…"};
+        for (int i = 0; i < sel.length; i++) {
+            MenuItem it = menu.add(0, 21 + i, 20 + i, sel[i]);
+            it.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        }
         return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        boolean sel = !selectedIds.isEmpty();
+        for (int i = 0; i < menu.size(); i++) {
+            MenuItem it = menu.getItem(i);
+            int id = it.getItemId();
+            if (id >= 21) it.setVisible(sel && (id != 28 || selectedIds.size() == 1));
+            else it.setVisible(!sel);
+        }
+        return super.onPrepareOptionsMenu(menu);
     }
 
     @Override
@@ -220,6 +244,32 @@ public class MainActivity extends AppCompatActivity {
             case 4: startActivity(new Intent(this, SettingsActivity.class)); return true;
             case 5: exportLibrary(); return true;
             case 6: importLibrary(); return true;
+            case 7: findDuplicates(); return true;
+            case 8: showStats(); return true;
+            case 21: bulk(c -> c.markRead(true)); return true;
+            case 22: bulk(c -> c.markRead(false)); return true;
+            case 23: {
+                final boolean all = allSelected(c -> c.favorite);
+                bulk(c -> c.favorite = !all);
+                return true;
+            }
+            case 24: {
+                final boolean all = allSelected(c -> c.readLater);
+                bulk(c -> c.readLater = !all);
+                return true;
+            }
+            case 25: askText("Coleção", "", s -> bulk(c -> c.collection = s)); return true;
+            case 26: confirmRemoveSelected(); return true;
+            case 27:
+                for (Comic c : shown) selectedIds.add(c.id);
+                adapter.notifyDataSetChanged();
+                updateSelectionUi();
+                return true;
+            case 28: {
+                List<Comic> one = selectedComics();
+                if (!one.isEmpty()) showActions(one.get(0));
+                return true;
+            }
             default: return super.onOptionsItemSelected(item);
         }
     }
@@ -255,6 +305,10 @@ public class MainActivity extends AppCompatActivity {
         collSpinner.setSelection(collection == null ? 0 : collItems.indexOf(collection), false);
         filterSpinner.setSelection(filter.ordinal(), false);
         updatingSpinners = false;
+
+        Set<String> existing = new java.util.HashSet<>();
+        for (Comic c : all) existing.add(c.id);
+        if (selectedIds.retainAll(existing)) updateSelectionUi();
 
         shown.clear();
         shown.addAll(Library.query(all, filter, collection, query, sort));
@@ -344,6 +398,107 @@ public class MainActivity extends AppCompatActivity {
         Intent i = new Intent(this, ReaderActivity.class);
         i.putExtra(ReaderActivity.EXTRA_ID, c.id);
         startActivity(i);
+    }
+
+    // ------------------------------------------------------------ seleção múltipla
+
+    private void toggleSelect(Comic c) {
+        if (!selectedIds.remove(c.id)) selectedIds.add(c.id);
+        adapter.notifyDataSetChanged();
+        updateSelectionUi();
+    }
+
+    private void clearSelection() {
+        selectedIds.clear();
+        adapter.notifyDataSetChanged();
+        updateSelectionUi();
+    }
+
+    private void updateSelectionUi() {
+        setTitle(selectedIds.isEmpty() ? "Leitor HQ" : selectedIds.size() + " selecionado(s)");
+        invalidateOptionsMenu();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!selectedIds.isEmpty()) { clearSelection(); return; } // voltar sai da seleção
+        super.onBackPressed();
+    }
+
+    private List<Comic> selectedComics() {
+        List<Comic> l = new ArrayList<>();
+        for (String id : selectedIds) {
+            Comic c = HqApp.library.get(id);
+            if (c != null) l.add(c);
+        }
+        return l;
+    }
+
+    private boolean allSelected(java.util.function.Predicate<Comic> p) {
+        for (Comic c : selectedComics()) if (!p.test(c)) return false;
+        return true;
+    }
+
+    /** Aplica uma ação a todos os selecionados, salva e sai da seleção. */
+    private void bulk(java.util.function.Consumer<Comic> action) {
+        for (Comic c : selectedComics()) action.accept(c);
+        selectedIds.clear();
+        saveAndRefresh();
+        updateSelectionUi();
+    }
+
+    private void confirmRemoveSelected() {
+        new AlertDialog.Builder(this)
+                .setTitle("Remover " + selectedIds.size() + " quadrinho(s) da biblioteca?")
+                .setMessage("Eles saem só da biblioteca. Os arquivos continuam no aparelho.")
+                .setPositiveButton("Remover", (d, w) -> {
+                    for (Comic c : selectedComics()) HqApp.library.remove(c.id);
+                    selectedIds.clear();
+                    saveAndRefresh();
+                    updateSelectionUi();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    // ---------------------------------------------------- duplicados / estatísticas
+
+    private void showStats() {
+        new AlertDialog.Builder(this)
+                .setTitle("Estatísticas de leitura")
+                .setMessage(ReadingStats.of(HqApp.library.all()).toText())
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private void findDuplicates() {
+        final List<List<Comic>> groups = Library.findDuplicates(HqApp.library.all());
+        if (groups.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("Duplicados")
+                    .setMessage("Nenhum quadrinho duplicado encontrado.\n(São considerados duplicados os arquivos com o mesmo tamanho e o mesmo número de páginas.)")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        int shownGroups = 0;
+        for (List<Comic> g : groups) {
+            if (++shownGroups > 15) { sb.append("… e mais ").append(groups.size() - 15).append(" grupo(s)\n"); break; }
+            Comic keep = Library.pickToKeep(g);
+            for (Comic c : g) sb.append(c == keep ? "✔ fica: " : "✘ sai: ").append(c.title).append("\n");
+            sb.append("\n");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(groups.size() + " grupo(s) de arquivos idênticos")
+                .setMessage(sb + "As cópias extras saem só da biblioteca; os arquivos continuam no aparelho.")
+                .setPositiveButton("Remover as cópias extras", (d, w) -> HqApp.IO.submit(() -> {
+                    int n = HqApp.library.removeExtraCopies(groups);
+                    runOnUiThread(() -> {
+                        refresh();
+                        Toast.makeText(this, n + " cópia(s) removida(s) da biblioteca", Toast.LENGTH_LONG).show();
+                    });
+                }))
+                .setNegativeButton("Fechar", null)
+                .show();
     }
 
     private void saveAndRefresh() {
@@ -461,7 +616,10 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 busy.setVisibility(View.GONE);
                 refresh();
-                Toast.makeText(this, added + " novos quadrinhos", Toast.LENGTH_SHORT).show();
+                int moved = HqApp.library.lastMoved();
+                Toast.makeText(this, added + " novos quadrinhos"
+                        + (moved > 0 ? " (" + moved + " movido(s) reconhecido(s), progresso mantido)" : ""),
+                        Toast.LENGTH_LONG).show();
                 indexPending();
             });
         });
@@ -557,7 +715,7 @@ public class MainActivity extends AppCompatActivity {
         Comic comic;
         FrameLayout cover;
         ImageView img;
-        TextView placeholder, badge, star, later, title, sub;
+        TextView placeholder, badge, star, later, check, title, sub;
         ProgressBar bar;
         Holder(View v) { super(v); }
     }
@@ -623,6 +781,21 @@ public class MainActivity extends AppCompatActivity {
             h.bar = new ProgressBar(card.getContext(), null, android.R.attr.progressBarStyleHorizontal);
             h.cover.addView(h.bar, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
 
+            h.check = new TextView(card.getContext());
+            h.check.setText("✓");
+            h.check.setTextColor(Color.BLACK);
+            h.check.setTextSize(16);
+            h.check.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            h.check.setGravity(Gravity.CENTER);
+            GradientDrawable cbg = new GradientDrawable();
+            cbg.setShape(GradientDrawable.OVAL);
+            cbg.setColor(Color.parseColor("#E5A00D"));
+            h.check.setBackground(cbg);
+            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.BOTTOM | Gravity.END);
+            cl.setMargins(0, 0, dp(6), dp(10));
+            h.cover.addView(h.check, cl);
+            h.check.setVisibility(View.GONE);
+
             card.addView(h.cover, new LinearLayout.LayoutParams(-1, (int) (colWidth * 1.5f)));
 
             h.title = new TextView(card.getContext());
@@ -638,8 +811,12 @@ public class MainActivity extends AppCompatActivity {
             h.sub.setTextColor(Color.parseColor("#9A9BA3"));
             card.addView(h.sub, new LinearLayout.LayoutParams(-1, -2));
 
-            card.setOnClickListener(v -> { if (h.comic != null) open(h.comic); });
-            card.setOnLongClickListener(v -> { if (h.comic != null) showActions(h.comic); return true; });
+            card.setOnClickListener(v -> {
+                if (h.comic == null) return;
+                if (!selectedIds.isEmpty()) toggleSelect(h.comic); else open(h.comic);
+            });
+            // toque longo começa a seleção; depois, cada toque marca ou desmarca
+            card.setOnLongClickListener(v -> { if (h.comic != null) toggleSelect(h.comic); return true; });
             return h;
         }
 
@@ -652,6 +829,9 @@ public class MainActivity extends AppCompatActivity {
             h.badge.setVisibility(c.read ? View.VISIBLE : View.GONE);
             h.star.setVisibility(c.favorite ? View.VISIBLE : View.GONE);
             h.later.setVisibility(c.readLater ? View.VISIBLE : View.GONE);
+            boolean picked = selectedIds.contains(c.id);
+            h.check.setVisibility(picked ? View.VISIBLE : View.GONE);
+            h.cover.setForeground(picked ? new ColorDrawable(0x55E5A00D) : null);
             boolean reading = c.status() == Comic.Status.READING;
             h.bar.setVisibility(reading ? View.VISIBLE : View.GONE);
             h.bar.setProgress(c.progressPercent());

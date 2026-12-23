@@ -3,12 +3,15 @@ package hq.desktop;
 import hq.core.Comic;
 import hq.core.ComicArchive;
 import hq.core.Library;
+import hq.core.ReadingStats;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.*;
@@ -47,6 +50,10 @@ final class LibraryView extends BorderPane {
     private final Map<String, Card> recentById = new HashMap<>();
     private final ExecutorService coverPool = Executors.newFixedThreadPool(2, daemon("covers"));
     private final ExecutorService indexPool = Executors.newSingleThreadExecutor(daemon("index"));
+    private final Set<String> selected = new LinkedHashSet<>();
+    private final HBox selBar = new HBox(8);
+    private final Label selCount = new Label();
+    private int anchor = -1;
     private double cardW;
     private boolean updatingBoxes;
     private boolean visibleQueued;
@@ -74,7 +81,7 @@ final class LibraryView extends BorderPane {
         sizeBox.getItems().addAll(COVER_SIZES);
         sizeBox.setValue(COVER_SIZES[sizeIdx]);
 
-        MenuButton backup = new MenuButton("Backup");
+        MenuButton backup = new MenuButton("Mais");
         MenuItem exp = new MenuItem("Exportar biblioteca…");
         exp.setOnAction(e -> exportLibrary());
         MenuItem imp = new MenuItem("Importar biblioteca…");
@@ -82,7 +89,11 @@ final class LibraryView extends BorderPane {
         MenuItem auto = new MenuItem("Onde ficam os backups automáticos…");
         auto.setOnAction(e -> info("Backups automáticos",
                 "Uma cópia por dia (as 7 mais recentes) fica em:\n" + lib.backupDir().getAbsolutePath()));
-        backup.getItems().addAll(exp, imp, new SeparatorMenuItem(), auto);
+        MenuItem dups = new MenuItem("Achar quadrinhos duplicados…");
+        dups.setOnAction(e -> findDuplicates());
+        MenuItem stats = new MenuItem("Estatísticas de leitura…");
+        stats.setOnAction(e -> info("Estatísticas de leitura", ReadingStats.of(lib.all()).toText()));
+        backup.getItems().addAll(exp, imp, auto, new SeparatorMenuItem(), dups, stats);
 
         search.textProperty().addListener((o, a, b) -> refresh());
         filterBox.valueProperty().addListener((o, a, b) -> { if (!updatingBoxes) refresh(); });
@@ -122,7 +133,8 @@ final class LibraryView extends BorderPane {
         recentBox.setVisible(false);
         recentBox.setManaged(false);
 
-        VBox center = new VBox(recentBox, grid);
+        buildSelectionBar();
+        VBox center = new VBox(selBar, recentBox, grid);
         VBox.setVgrow(grid, Priority.ALWAYS);
         setCenter(center);
 
@@ -139,6 +151,14 @@ final class LibraryView extends BorderPane {
             if (ok) handleDrop(e.getDragboard().getFiles());
             e.setDropCompleted(ok);
             e.consume();
+        });
+
+        // Esc limpa a seleção
+        addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE && !selected.isEmpty() && !search.isFocused()) {
+                clearSelection();
+                e.consume();
+            }
         });
 
         scroll.vvalueProperty().addListener((o, a, b) -> queueVisible());
@@ -180,12 +200,16 @@ final class LibraryView extends BorderPane {
         cards.clear();
         cardById.clear();
         for (Comic c : list) {
-            Card card = new Card(c, cardW);
+            Card card = new Card(c, cardW, true);
             cards.add(card);
             cardById.put(c.id, card);
         }
         tile.setPrefTileWidth(cardW);
         tile.getChildren().setAll(cards);
+        Set<String> existing = new HashSet<>();
+        for (Comic c : all) existing.add(c.id);
+        selected.retainAll(existing);
+        applySelection();
         empty.setVisible(all.isEmpty());
 
         // "Continuar lendo": só aparece na visão geral, sem busca nem filtro
@@ -195,7 +219,7 @@ final class LibraryView extends BorderPane {
                 && search.getText().trim().isEmpty();
         List<Comic> recent = general ? Library.recent(all, 12) : Collections.emptyList();
         for (Comic c : recent) {
-            Card card = new Card(c, STRIP_W);
+            Card card = new Card(c, STRIP_W, false);
             card.load();
             recentRow.getChildren().add(card);
             recentById.put(c.id, card);
@@ -244,10 +268,13 @@ final class LibraryView extends BorderPane {
         final Label star = new Label("★");
         final Label later = new Label("DEPOIS");
         final ProgressBar bar = new ProgressBar();
+        final Region selOverlay = new Region();
+        final boolean selectable;
         boolean loaded;
 
-        Card(Comic c, double w) {
+        Card(Comic c, double w, boolean selectable) {
             this.c = c;
+            this.selectable = selectable;
             this.w = w;
             this.coverH = w * 1.5;
             getStyleClass().add("card");
@@ -274,7 +301,10 @@ final class LibraryView extends BorderPane {
             bar.setPrefWidth(w);
             bar.setMaxWidth(w);
 
-            StackPane cover = new StackPane(ph, iv, star, badge, later, bar);
+            selOverlay.getStyleClass().add("sel-overlay");
+            selOverlay.setMouseTransparent(true);
+            selOverlay.setVisible(false);
+            StackPane cover = new StackPane(ph, iv, selOverlay, star, badge, later, bar);
             cover.getStyleClass().add("cover");
             cover.setMinSize(w, coverH);
             cover.setPrefSize(w, coverH);
@@ -299,10 +329,20 @@ final class LibraryView extends BorderPane {
             update();
 
             setOnMouseClicked(e -> {
-                if (e.getButton() == MouseButton.PRIMARY && e.isStillSincePress()) app.open(c);
+                if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) return;
+                if (!selectable) { app.open(c); return; }     // a faixa "Continuar lendo" sempre abre
+                if (e.isShiftDown()) selectRange(c);
+                else if (e.isShortcutDown() || !selected.isEmpty()) toggleSelect(c);
+                else app.open(c);
             });
             setOnContextMenuRequested(e -> { menu().show(this, e.getScreenX(), e.getScreenY()); e.consume(); });
             Tooltip.install(this, new Tooltip(c.title + "\n" + c.path));
+        }
+
+        void setSelected(boolean on) {
+            selOverlay.setVisible(on);
+            if (on) { if (!getStyleClass().contains("selected")) getStyleClass().add("selected"); }
+            else getStyleClass().remove("selected");
         }
 
         void update() {
@@ -399,6 +439,145 @@ final class LibraryView extends BorderPane {
         }
     }
 
+    // ------------------------------------------------------------ seleção múltipla
+
+    private void buildSelectionBar() {
+        selBar.getStyleClass().add("sel-bar");
+        selBar.setAlignment(Pos.CENTER_LEFT);
+        selCount.getStyleClass().add("section-title");
+        Button read = new Button("Marcar lidos");
+        read.setOnAction(e -> bulk(c -> c.markRead(true)));
+        Button unread = new Button("Marcar não lidos");
+        unread.setOnAction(e -> bulk(c -> c.markRead(false)));
+        Button fav = new Button("★ Favoritar");
+        fav.setOnAction(e -> {
+            boolean all = selectedComics().stream().allMatch(c -> c.favorite);
+            bulk(c -> c.favorite = !all);
+        });
+        Button later = new Button("Ler depois");
+        later.setOnAction(e -> {
+            boolean all = selectedComics().stream().allMatch(c -> c.readLater);
+            bulk(c -> c.readLater = !all);
+        });
+        Button col = new Button("Coleção…");
+        col.setOnAction(e -> {
+            TextInputDialog d = new TextInputDialog();
+            d.setTitle("Coleção");
+            d.setHeaderText("Nova coleção para " + selected.size() + " quadrinho(s)");
+            d.setContentText("Nome:");
+            d.showAndWait().ifPresent(v -> {
+                String s = v.trim();
+                if (!s.isEmpty()) bulk(c -> c.collection = s);
+            });
+        });
+        Button remove = new Button("Remover");
+        remove.setOnAction(e -> {
+            ButtonType yes = new ButtonType("Remover", ButtonBar.ButtonData.OK_DONE);
+            ButtonType no = new ButtonType("Cancelar", ButtonBar.ButtonData.CANCEL_CLOSE);
+            Alert a = new Alert(Alert.AlertType.CONFIRMATION,
+                    "Eles saem só da biblioteca. Os arquivos continuam no disco.", yes, no);
+            a.setHeaderText("Remover " + selected.size() + " quadrinho(s) da biblioteca?");
+            a.showAndWait().ifPresent(b -> {
+                if (b != yes) return;
+                for (Comic c : selectedComics()) lib.remove(c.id);
+                lib.save();
+                selected.clear();
+                refreshKeepScroll();
+            });
+        });
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Button all = new Button("Selecionar tudo");
+        all.setOnAction(e -> { for (Card k : cards) selected.add(k.c.id); applySelection(); });
+        Button clear = new Button("Limpar seleção");
+        clear.setOnAction(e -> clearSelection());
+        selBar.getChildren().addAll(selCount, read, unread, fav, later, col, remove, spacer, all, clear);
+        selBar.setVisible(false);
+        selBar.setManaged(false);
+    }
+
+    private List<Comic> selectedComics() {
+        List<Comic> l = new ArrayList<>();
+        for (String id : selected) {
+            Comic c = lib.get(id);
+            if (c != null) l.add(c);
+        }
+        return l;
+    }
+
+    private void bulk(java.util.function.Consumer<Comic> action) {
+        for (Comic c : selectedComics()) action.accept(c);
+        lib.save();
+        refreshKeepScroll();
+    }
+
+    private int indexOfCard(String id) {
+        for (int i = 0; i < cards.size(); i++) if (cards.get(i).c.id.equals(id)) return i;
+        return -1;
+    }
+
+    private void toggleSelect(Comic c) {
+        if (!selected.remove(c.id)) selected.add(c.id);
+        anchor = indexOfCard(c.id);
+        applySelection();
+    }
+
+    /** Shift + clique: seleciona do último clicado até este. */
+    private void selectRange(Comic c) {
+        int to = indexOfCard(c.id);
+        if (to < 0) return;
+        int from = anchor >= 0 ? anchor : to;
+        for (int i = Math.min(from, to); i <= Math.max(from, to); i++) selected.add(cards.get(i).c.id);
+        anchor = to;
+        applySelection();
+    }
+
+    private void clearSelection() {
+        selected.clear();
+        anchor = -1;
+        applySelection();
+    }
+
+    private void applySelection() {
+        for (Card k : cards) k.setSelected(selected.contains(k.c.id));
+        boolean any = !selected.isEmpty();
+        selBar.setVisible(any);
+        selBar.setManaged(any);
+        selCount.setText(selected.size() + " selecionado(s)");
+    }
+
+    // ------------------------------------------------------------- duplicados
+
+    private void findDuplicates() {
+        List<List<Comic>> groups = Library.findDuplicates(lib.all());
+        if (groups.isEmpty()) {
+            info("Duplicados", "Nenhum quadrinho duplicado encontrado.\n(São considerados duplicados os arquivos com o mesmo tamanho e o mesmo número de páginas.)");
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (List<Comic> g : groups) {
+            Comic keep = Library.pickToKeep(g);
+            sb.append("• ").append(g.get(0).pageCount).append(" páginas\n");
+            for (Comic c : g) sb.append(c == keep ? "    [fica]  " : "    [sai]   ").append(c.title).append("   —   ").append(c.path).append("\n");
+            sb.append("\n");
+        }
+        TextArea ta = new TextArea(sb.toString());
+        ta.setEditable(false);
+        ta.setPrefSize(780, 360);
+        ButtonType remove = new ButtonType("Remover as cópias extras", ButtonBar.ButtonData.OK_DONE);
+        ButtonType close = new ButtonType("Fechar", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert a = new Alert(Alert.AlertType.CONFIRMATION, "", remove, close);
+        a.setTitle("Quadrinhos duplicados");
+        a.setHeaderText(groups.size() + " grupo(s) de arquivos idênticos. As cópias extras saem só da biblioteca; os arquivos continuam no disco.");
+        a.getDialogPane().setContent(ta);
+        a.showAndWait().ifPresent(b -> {
+            if (b != remove) return;
+            int n = lib.removeExtraCopies(groups);
+            refresh();
+            info("Duplicados", n + " cópia(s) removida(s) da biblioteca.");
+        });
+    }
+
     // ---------------------------------------------------------- backup/troca
 
     private void info(String title, String text) {
@@ -481,7 +660,8 @@ final class LibraryView extends BorderPane {
             });
             Platform.runLater(() -> {
                 refresh();
-                setExtra(added + " novos quadrinhos");
+                int moved = lib.lastMoved();
+                setExtra(added + " novos quadrinhos" + (moved > 0 ? " (" + moved + " movido(s) reconhecido(s), progresso mantido)" : ""));
                 indexPending();
             });
         }, "scan");

@@ -78,6 +78,8 @@ final class ReaderView extends BorderPane {
     private final Label pageLabel = new Label();
     private final Label endHint = new Label();
     private boolean navigating;
+    private boolean disposed;
+    private final long openedAt = System.currentTimeMillis();
     private final Label zoomLabel = new Label("100%");
     private final Slider slider = new Slider();
     private final Button starBtn = new Button();
@@ -593,6 +595,10 @@ final class ReaderView extends BorderPane {
     }
 
     void dispose() {
+        if (disposed) return;
+        disposed = true;
+        // soma o tempo desta leitura (no máximo 3 h por vez, para não contar janela esquecida aberta)
+        comic.readSeconds += Math.min((System.currentTimeMillis() - openedAt) / 1000, 3 * 3600);
         saveTimer.stop();
         if (getScene() != null) getScene().removeEventFilter(KeyEvent.KEY_PRESSED, keyHandler);
         if (running != null) running.stop();

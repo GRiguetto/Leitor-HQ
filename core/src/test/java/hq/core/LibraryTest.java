@@ -160,6 +160,117 @@ class LibraryTest {
     }
 
     @Test
+    void arquivoMovidoMantemOProgresso() throws IOException {
+        File a = TestFiles.cbz(new File(tmp, "hq/antigo"), "Batman_01.cbz", "1.jpg", "2.jpg");
+        Library lib = newLib();
+        File root = new File(tmp, "hq");
+        lib.scan(Collections.singletonList(root), null);
+        Comic c = lib.all().get(0);
+        c.lastPage = 7;
+        c.favorite = true;
+        c.toggleBookmark(3);
+        c.readSeconds = 600;
+        c.title = "Meu título";               // o usuário tinha renomeado
+
+        File novo = new File(tmp, "hq/novo");
+        assertTrue(novo.mkdirs());
+        assertTrue(a.renameTo(new File(novo, "Batman_01.cbz")));   // mesmo arquivo, outra pasta
+
+        lib.scan(Collections.singletonList(root), null);
+        assertEquals(1, lib.lastMoved());
+        assertEquals(1, lib.all().size());
+        Comic n = lib.all().get(0);
+        assertEquals(7, n.lastPage);
+        assertTrue(n.favorite);
+        assertEquals(Collections.singletonList(3), n.bookmarks);
+        assertEquals(600, n.readSeconds);
+        assertEquals("Meu título", n.title);       // título personalizado vai junto
+        assertEquals("novo", n.collection);        // coleção padrão acompanha a nova pasta
+    }
+
+    @Test
+    void arquivoRenomeadoTambemEReconhecido() throws IOException {
+        File a = TestFiles.cbz(new File(tmp, "hq"), "velho.cbz", "1.jpg");
+        Library lib = newLib();
+        File root = new File(tmp, "hq");
+        lib.scan(Collections.singletonList(root), null);
+        lib.all().get(0).lastPage = 4;
+        assertTrue(a.renameTo(new File(root, "novo_nome.cbz")));
+        lib.scan(Collections.singletonList(root), null);
+        assertEquals(1, lib.lastMoved());
+        assertEquals(4, lib.all().get(0).lastPage);
+        assertEquals("novo nome", lib.all().get(0).title);
+    }
+
+    @Test
+    void movidoAmbiguoNaoCasaPorEngano() throws IOException {
+        // dois arquivos idênticos (mesmo tamanho) somem e dois novos idênticos aparecem, com nomes diferentes
+        File a = TestFiles.cbz(new File(tmp, "hq/a"), "x.cbz", "1.jpg");
+        File b = TestFiles.cbz(new File(tmp, "hq/b"), "y.cbz", "1.jpg");
+        Library lib = newLib();
+        File root = new File(tmp, "hq");
+        lib.scan(Collections.singletonList(root), null);
+        for (Comic c : lib.all()) c.lastPage = 9;
+        assertTrue(a.delete());
+        assertTrue(b.delete());
+        TestFiles.cbz(new File(tmp, "hq/c"), "m.cbz", "1.jpg");
+        TestFiles.cbz(new File(tmp, "hq/d"), "n.cbz", "1.jpg");
+        lib.scan(Collections.singletonList(root), null);
+        assertEquals(0, lib.lastMoved());
+        for (Comic c : lib.all()) assertEquals(0, c.lastPage);
+    }
+
+    @Test
+    void achaDuplicadosERemoveAsCopiasExtrasJuntandoProgresso() {
+        Comic a = comic("a", "HQ 1", "X");
+        Comic b = comic("b", "HQ 1 (cópia)", "Y");
+        Comic c = comic("c", "Outro", "X");
+        a.size = 1000; a.pageCount = 20; a.addedAt = 1;
+        b.size = 1000; b.pageCount = 20; b.addedAt = 2; b.lastOpenedAt = 50; b.lastPage = 12; b.favorite = true;
+        c.size = 1000; c.pageCount = 30;                   // mesmo tamanho, outro número de páginas: não é duplicado
+        Library lib = newLib();
+        lib.putForTest(a); lib.putForTest(b); lib.putForTest(c);
+
+        List<List<Comic>> groups = Library.findDuplicates(lib.all());
+        assertEquals(1, groups.size());
+        assertEquals(2, groups.get(0).size());
+        assertEquals("b", Library.pickToKeep(groups.get(0)).id);   // a lida mais recentemente
+
+        assertEquals(1, lib.removeExtraCopies(groups));
+        assertEquals(2, lib.all().size());
+        assertEquals(12, lib.get("b").lastPage);
+        assertEquals(null, lib.get("a"));
+    }
+
+    @Test
+    void estatisticasContamLidosLendoEPaginas() {
+        Comic a = comic("a", "A", "Batman");
+        Comic b = comic("b", "B", "Batman");
+        Comic c = comic("c", "C", "Super");
+        Comic d = comic("d", "D", "Super");
+        a.pageCount = 10; a.markRead(true); a.readSeconds = 3600;
+        b.pageCount = 20; b.lastPage = 4;                  // lendo: 5 páginas
+        c.pageCount = 30;                                  // não lido
+        d.pageCount = -1;                                  // ilegível: fora
+        c.favorite = true;
+        b.readLater = true;
+        ReadingStats s = ReadingStats.of(java.util.Arrays.asList(a, b, c, d));
+        assertEquals(3, s.total);
+        assertEquals(1, s.read);
+        assertEquals(1, s.reading);
+        assertEquals(1, s.unread);
+        assertEquals(1, s.unreadable);
+        assertEquals(15, s.pagesRead);                     // 10 do lido + 5 do que está lendo
+        assertEquals(60, s.totalPages);
+        assertEquals(1, s.favorites);
+        assertEquals(1, s.readLater);
+        assertEquals("1 h 0 min", ReadingStats.duration(3600));
+        assertEquals("12 min", ReadingStats.duration(12 * 60 + 30));
+        assertEquals("ainda sem registro", ReadingStats.duration(0));
+        assertTrue(s.toText().contains("Batman: 1"));
+    }
+
+    @Test
     void backupAutomaticoEUmPorDia() throws IOException {
         Library lib = newLib();
         lib.save();   // cria o arquivo

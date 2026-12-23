@@ -122,6 +122,108 @@ public final class Library {
     }
 
 
+    private int lastMoved;
+
+    /** Quantos quadrinhos movidos ou renomeados a última varredura reconheceu (e cujo progresso foi mantido). */
+    public synchronized int lastMoved() { return lastMoved; }
+
+    private static boolean sameFileName(Comic a, Comic b) {
+        return new File(a.path).getName().equalsIgnoreCase(new File(b.path).getName());
+    }
+
+    /** O quadrinho "sumido" que corresponde a este "novo": mesmo tamanho de arquivo, sem ambiguidade. */
+    private static Comic findMovedMatch(Comic n, List<Comic> newOnes, List<Comic> missing) {
+        if (n.size <= 0) return null;
+        List<Comic> cand = new ArrayList<>();
+        for (Comic m : missing) if (m.size == n.size) cand.add(m);
+        if (cand.isEmpty()) return null;
+        int sameSizeNew = 0;
+        for (Comic o : newOnes) if (o.size == n.size) sameSizeNew++;
+        if (cand.size() == 1 && sameSizeNew == 1) return cand.get(0);
+        List<Comic> byName = new ArrayList<>();
+        for (Comic m : cand) if (sameFileName(n, m)) byName.add(m);   // desempata pelo nome do arquivo
+        return byName.size() == 1 ? byName.get(0) : null;
+    }
+
+    private static String parentName(String path) {
+        File parent = new File(path).getParentFile();
+        return parent != null && parent.getName().length() > 0 ? parent.getName() : "Sem coleção";
+    }
+
+    /** Leva o progresso do quadrinho antigo para o novo. Título e coleção só vão se o usuário tinha mudado. */
+    private static void transferProgress(Comic from, Comic to) {
+        to.lastPage = from.lastPage;
+        to.lastOpenedAt = from.lastOpenedAt;
+        to.read = from.read;
+        to.favorite = from.favorite;
+        to.readLater = from.readLater;
+        to.bookmarks = new ArrayList<>(from.bookmarks == null ? Collections.<Integer>emptyList() : from.bookmarks);
+        to.readSeconds = from.readSeconds;
+        to.addedAt = from.addedAt;
+        if (!prettyTitle(new File(from.path).getName()).equals(from.title)) to.title = from.title;
+        if (!parentName(from.path).equals(from.collection)) to.collection = from.collection;
+    }
+
+    /** Junta o progresso de "src" em "target": fica o mais recente e somam marcadores e favoritos. */
+    private static void mergeProgress(Comic target, Comic src) {
+        if (src.lastOpenedAt > target.lastOpenedAt) {
+            target.lastPage = src.lastPage;
+            target.lastOpenedAt = src.lastOpenedAt;
+        }
+        target.read = target.read || src.read;
+        target.favorite = target.favorite || src.favorite;
+        target.readLater = target.readLater || src.readLater;
+        target.readSeconds = Math.max(target.readSeconds, src.readSeconds);
+        if (src.bookmarks != null) {
+            if (target.bookmarks == null) target.bookmarks = new ArrayList<>();
+            for (Integer b : src.bookmarks) if (b != null && !target.bookmarks.contains(b)) target.bookmarks.add(b);
+            Collections.sort(target.bookmarks);
+        }
+    }
+
+    // ------------------------------------------------------------- duplicados
+
+    /** Grupos de quadrinhos com o mesmo tamanho de arquivo e o mesmo número de páginas (cópias do mesmo arquivo). */
+    public static List<List<Comic>> findDuplicates(Collection<Comic> all) {
+        Map<String, List<Comic>> groups = new LinkedHashMap<>();
+        for (Comic c : all) {
+            if (c.size <= 0 || c.pageCount <= 0) continue;
+            groups.computeIfAbsent(c.size + "|" + c.pageCount, k -> new ArrayList<>()).add(c);
+        }
+        List<List<Comic>> out = new ArrayList<>();
+        for (List<Comic> g : groups.values()) {
+            if (g.size() < 2) continue;
+            g.sort(Library::compareByTitle);
+            out.add(g);
+        }
+        return out;
+    }
+
+    /** Qual cópia manter: a lida mais recentemente; empatando, a que entrou primeiro na biblioteca. */
+    public static Comic pickToKeep(List<Comic> group) {
+        Comic best = group.get(0);
+        for (Comic c : group) {
+            if (c.lastOpenedAt > best.lastOpenedAt
+                    || (c.lastOpenedAt == best.lastOpenedAt && c.addedAt < best.addedAt)) best = c;
+        }
+        return best;
+    }
+
+    /** Tira da biblioteca as cópias extras (não apaga arquivos). O progresso delas é juntado à cópia mantida. */
+    public synchronized int removeExtraCopies(List<List<Comic>> groups) {
+        int removed = 0;
+        for (List<Comic> g : groups) {
+            Comic keep = pickToKeep(g);
+            for (Comic c : g) {
+                if (c == keep) continue;
+                mergeProgress(keep, c);
+                if (byId.remove(c.id) != null) removed++;
+            }
+        }
+        save();
+        return removed;
+    }
+
     private Comic newComic(File f) {
         Comic c = new Comic();
         c.id = idFor(f);
@@ -196,22 +298,37 @@ public final class Library {
                 if (!folders.contains(p)) folders.add(p);
             }
             Set<String> seen = new HashSet<>();
+            List<Comic> newOnes = new ArrayList<>();
             for (File f : found) {
                 String id = idFor(f);
                 seen.add(id);
                 if (byId.containsKey(id)) continue;
                 Comic c = newComic(f);
                 byId.put(id, c);
+                newOnes.add(c);
                 added++;
             }
-            // remove quem sumiu (só dentro das pastas varridas)
-            for (Iterator<Comic> it = byId.values().iterator(); it.hasNext(); ) {
-                Comic c = it.next();
+            // quem sumiu (só dentro das pastas varridas)
+            List<Comic> missing = new ArrayList<>();
+            for (Comic c : byId.values()) {
                 if (seen.contains(c.id) || new File(c.path).exists()) continue;
                 for (File root : scanned) {
-                    if (c.path.startsWith(root.getAbsolutePath())) { it.remove(); break; }
+                    if (c.path.startsWith(root.getAbsolutePath())) { missing.add(c); break; }
                 }
             }
+            // arquivo movido ou renomeado: o "novo" é o "sumido" com outro caminho; leva o progresso junto
+            int moved = 0;
+            for (Comic n : newOnes) {
+                Comic match = findMovedMatch(n, newOnes, missing);
+                if (match != null) {
+                    transferProgress(match, n);
+                    missing.remove(match);
+                    byId.remove(match.id);   // o antigo foi substituído pelo novo
+                    moved++;
+                }
+            }
+            for (Comic m : missing) byId.remove(m.id);
+            lastMoved = moved;
         }
         save();
         return added;
@@ -299,17 +416,7 @@ public final class Library {
                 }
                 continue;
             }
-            if (ic.lastOpenedAt > target.lastOpenedAt) {
-                target.lastPage = ic.lastPage;
-                target.lastOpenedAt = ic.lastOpenedAt;
-            }
-            target.read = target.read || ic.read;
-            target.favorite = target.favorite || ic.favorite;
-            target.readLater = target.readLater || ic.readLater;
-            if (ic.bookmarks != null) {
-                for (Integer b : ic.bookmarks) if (b != null && !target.bookmarks.contains(b)) target.bookmarks.add(b);
-                Collections.sort(target.bookmarks);
-            }
+            mergeProgress(target, ic);
             res.updated++;
         }
         save();

@@ -83,6 +83,8 @@ public class ReaderActivity extends AppCompatActivity {
     private Button starBtn, twoBtn, rtlBtn;
     private boolean uiVisible;
     private boolean navigatingNext;
+    /** Quando o leitor voltou para a tela (para somar o tempo de leitura). */
+    private long resumedAt;
     private boolean endHintShown;
     /** Rotação manual por página (só nesta leitura). */
     private final SparseIntArray rot = new SparseIntArray();
@@ -180,6 +182,7 @@ public class ReaderActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumedAt = SystemClock.elapsedRealtime();
         if (cfg == null || comic == null) return;
         // Voltou da tela de configurações: aplica o que mudou.
         if (!cfg.signature().equals(sigAtStart)) { recreate(); return; }
@@ -781,6 +784,10 @@ public class ReaderActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (comic != null && resumedAt > 0) { // soma o tempo desta leitura (no máximo 3 h por vez)
+            comic.readSeconds += Math.min((SystemClock.elapsedRealtime() - resumedAt) / 1000, 3 * 3600);
+            resumedAt = 0;
+        }
         handler.removeCallbacks(saver);
         if (comic != null) HqApp.IO.submit(() -> HqApp.library.save());
     }
